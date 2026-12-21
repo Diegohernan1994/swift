@@ -12,25 +12,31 @@
     <!-- AUTH GATE -->
     <main id="auth-view" class="auth-screen" hidden>
       <div class="auth-card">
-        <img class="auth-logo" src="/media/swift.svg" alt="Swift Ad Solutions" />
-        <span class="auth-pill" id="auth-mode-pill">Secure Agency CRM</span>
-        <h1 id="auth-title">Sign in to Swift Mini-CRM</h1>
-        <p id="auth-subtitle">Access leads, pipeline, site analytics, webhooks, and your AI voice copilot.</p>
+        <div class="auth-card-top">
+          <img class="auth-logo" src="/media/swift.svg" alt="Swift Ad Solutions" />
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="es">ES</button>
+          </div>
+        </div>
+        <span class="auth-pill" id="auth-mode-pill" data-i18n="auth_pill_login">Secure Agency CRM</span>
+        <h1 id="auth-title" data-i18n="auth_title_login">Sign in to Swift Mini-CRM</h1>
+        <p id="auth-subtitle" data-i18n="auth_sub_login">Access leads, pipeline, site analytics, webhooks, and your AI voice copilot.</p>
 
         <form id="auth-form" class="auth-form">
           <div class="field" id="auth-fullname-wrap" hidden>
-            <label for="auth-fullname">Full Name</label>
-            <input id="auth-fullname" name="full_name" autocomplete="name" placeholder="Diego Hernan" />
+            <label for="auth-fullname" data-i18n="label_fullname">Full Name</label>
+            <input id="auth-fullname" name="full_name" autocomplete="name" placeholder="Diego Hernán" />
           </div>
           <div class="field">
-            <label for="auth-username">Username</label>
+            <label for="auth-username" data-i18n="label_username">Username</label>
             <input id="auth-username" name="username" required autocomplete="username" placeholder="admin" />
           </div>
           <div class="field">
-            <label for="auth-password">Password</label>
-            <input id="auth-password" name="password" type="password" required autocomplete="current-password" placeholder="Min. 12 characters" />
+            <label for="auth-password" data-i18n="label_password">Password</label>
+            <input id="auth-password" name="password" type="password" required autocomplete="current-password" data-i18n-ph="ph_password" placeholder="Min. 12 characters" />
           </div>
-          <button type="submit" class="btn primary full" id="auth-submit">Sign In</button>
+          <button type="submit" class="btn primary full" id="auth-submit" data-i18n="auth_btn_login">Sign In</button>
           <output id="auth-error" class="form-error" aria-live="polite"></output>
         </form>
       </div>
@@ -45,13 +51,13 @@
         </div>
 
         <nav class="side-nav" aria-label="CRM sections">
-          <button type="button" class="nav-item active" data-tab="overview">Overview</button>
-          <button type="button" class="nav-item" data-tab="leads">Leads &amp; Contacts</button>
-          <button type="button" class="nav-item" data-tab="pipeline">Pipeline Kanban</button>
-          <button type="button" class="nav-item" data-tab="crm-analytics">CRM Analytics</button>
-          <button type="button" class="nav-item" data-tab="web-analytics">Web Analytics</button>
-          <button type="button" class="nav-item" data-tab="webhooks">Webhooks &amp; Setup</button>
-          <button type="button" class="nav-item" data-tab="tasks">Tasks &amp; Follow-Ups</button>
+          <button type="button" class="nav-item active" data-tab="overview" data-i18n="nav_overview">Overview</button>
+          <button type="button" class="nav-item" data-tab="leads" data-i18n="nav_leads">Leads &amp; Contacts</button>
+          <button type="button" class="nav-item" data-tab="pipeline" data-i18n="nav_pipeline">Pipeline Kanban</button>
+          <button type="button" class="nav-item" data-tab="crm-analytics" data-i18n="nav_crm_analytics">CRM Analytics</button>
+          <button type="button" class="nav-item" data-tab="web-analytics" data-i18n="nav_web_analytics">Web Analytics</button>
+          <button type="button" class="nav-item" data-tab="webhooks" data-i18n="nav_webhooks">Webhooks &amp; Setup</button>
+          <button type="button" class="nav-item" data-tab="tasks" data-i18n="nav_tasks">Tasks &amp; Follow-Ups</button>
         </nav>
 
         <div class="sidebar-footer">
@@ -59,20 +65,24 @@
             <strong id="user-name">Admin</strong>
             <span id="tenant-label">Swift Ad Solutions</span>
           </div>
-          <button type="button" class="btn ghost small full" id="logout-btn">Sign Out</button>
+          <button type="button" class="btn ghost small full" id="logout-btn" data-i18n="btn_sign_out">Sign Out</button>
         </div>
       </aside>
 
       <div class="workspace">
         <header class="topbar">
           <div class="topbar-left">
-            <button type="button" class="btn ghost small mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle menu">Menu</button>
-            <h1 id="page-title">Overview</h1>
+            <button type="button" class="btn ghost small mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle menu" data-i18n="btn_menu">Menu</button>
+            <h1 id="page-title" data-i18n="nav_overview">Overview</h1>
           </div>
           <div class="topbar-actions">
-            <button type="button" class="btn ghost small" id="refresh-btn">Refresh</button>
-            <button type="button" class="btn primary small" id="open-copilot-top">
-              Swift AI Copilot Â· Voice
+            <div class="lang-switch" role="group" aria-label="Language">
+              <button type="button" class="lang-btn" data-lang="en">EN</button>
+              <button type="button" class="lang-btn" data-lang="es">ES</button>
+            </div>
+            <button type="button" class="btn ghost small" id="refresh-btn" data-i18n="btn_refresh">Refresh</button>
+            <button type="button" class="btn primary small" id="open-copilot-top" data-i18n="btn_open_copilot">
+              Swift AI Copilot · Voice
             </button>
           </div>
         </header>
@@ -83,43 +93,43 @@
             <div class="kpi-grid" id="overview-kpis"></div>
             <div class="banner-empty" id="seed-banner" hidden>
               <div>
-                <strong>Your CRM is clean and ready.</strong>
-                <span>Connect your site webhook or load sample Swift leads &amp; visits to explore all analytics right away.</span>
+                <strong data-i18n="empty_title">Your CRM is clean and ready.</strong>
+                <span data-i18n="empty_sub">Connect your site webhook or load sample Swift leads &amp; visits to explore all analytics right away.</span>
               </div>
-              <button type="button" class="btn primary small" id="seed-demo-btn">Load Sample Swift Data</button>
+              <button type="button" class="btn primary small" id="seed-demo-btn" data-i18n="btn_load_sample">Load Sample Swift Data</button>
             </div>
             <div class="two-col">
               <div class="card">
                 <div class="card-head">
-                  <h2>Conversion Funnel</h2>
-                  <span class="muted">Last 30 days</span>
+                  <h2 data-i18n="card_funnel">Conversion Funnel</h2>
+                  <span class="muted" data-i18n="card_last_30">Last 30 days</span>
                 </div>
                 <div id="overview-funnel" class="bars-list"></div>
               </div>
               <div class="card">
                 <div class="card-head">
-                  <h2>Top Website Traffic Origins</h2>
-                  <span class="muted">Dwell time &amp; visits</span>
+                  <h2 data-i18n="card_top_origins">Top Website Traffic Origins</h2>
+                  <span class="muted" data-i18n="card_dwell_visits">Dwell time &amp; visits</span>
                 </div>
                 <div id="overview-origins" class="bars-list"></div>
               </div>
             </div>
             <div class="card">
               <div class="card-head">
-                <h2>Latest Leads</h2>
-                <button type="button" class="btn ghost small" data-jump-tab="leads">View All</button>
+                <h2 data-i18n="card_latest_leads">Latest Leads</h2>
+                <button type="button" class="btn ghost small" data-jump-tab="leads" data-i18n="btn_view_all">View All</button>
               </div>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Lead</th>
-                      <th>Company</th>
-                      <th>Source</th>
-                      <th>Interest</th>
-                      <th>Status</th>
-                      <th>Value</th>
-                      <th>Date</th>
+                      <th data-i18n="th_lead">Lead</th>
+                      <th data-i18n="th_company">Company</th>
+                      <th data-i18n="th_source">Source</th>
+                      <th data-i18n="th_interest">Interest</th>
+                      <th data-i18n="th_status">Status</th>
+                      <th data-i18n="th_value">Value</th>
+                      <th data-i18n="th_date">Date</th>
                     </tr>
                   </thead>
                   <tbody id="overview-leads-body"></tbody>
@@ -131,34 +141,34 @@
           <!-- TAB: LEADS & CONTACTS -->
           <section class="tab-panel" id="tab-leads">
             <div class="toolbar">
-              <input id="filter-search" type="search" placeholder="Search name, email, phone, company, UTMâ€¦" />
+              <input id="filter-search" type="search" data-i18n-ph="ph_search" placeholder="Search name, email, phone, company, UTM…" />
               <select id="filter-status" aria-label="Filter by status">
-                <option value="">All Statuses</option>
-                <option value="new">New</option>
-                <option value="contacted">Contacted</option>
-                <option value="qualified">Qualified</option>
-                <option value="proposal">Proposal</option>
-                <option value="won">Won</option>
-                <option value="lost">Lost</option>
+                <option value="" data-i18n="opt_all_statuses">All Statuses</option>
+                <option value="new" data-i18n="st_new">New</option>
+                <option value="contacted" data-i18n="st_contacted">Contacted</option>
+                <option value="qualified" data-i18n="st_qualified">Qualified</option>
+                <option value="proposal" data-i18n="st_proposal">Proposal</option>
+                <option value="won" data-i18n="st_won">Won</option>
+                <option value="lost" data-i18n="st_lost">Lost</option>
               </select>
               <select id="filter-source" aria-label="Filter by source">
-                <option value="">All Sources</option>
-                <option value="contact_form">Contact Form</option>
-                <option value="ai_concierge">AI Concierge</option>
-                <option value="ai_audit">AI Audit</option>
-                <option value="webhook">Webhook</option>
-                <option value="manual">Manual</option>
+                <option value="" data-i18n="opt_all_sources">All Sources</option>
+                <option value="contact_form" data-i18n="src_contact_form">Contact Form</option>
+                <option value="ai_concierge" data-i18n="src_ai_concierge">AI Concierge</option>
+                <option value="ai_audit" data-i18n="src_ai_audit">AI Audit</option>
+                <option value="webhook" data-i18n="src_webhook">Webhook</option>
+                <option value="manual" data-i18n="src_manual">Manual</option>
               </select>
               <select id="filter-priority" aria-label="Filter by priority">
-                <option value="">All Priorities</option>
-                <option value="hot">Hot</option>
-                <option value="warm">Warm</option>
-                <option value="cold">Cold</option>
+                <option value="" data-i18n="opt_all_priorities">All Priorities</option>
+                <option value="hot" data-i18n="pr_hot">Hot</option>
+                <option value="warm" data-i18n="pr_warm">Warm</option>
+                <option value="cold" data-i18n="pr_cold">Cold</option>
               </select>
               <div class="toolbar-right">
-                <button type="button" class="btn ghost small" id="export-csv-btn">Export CSV</button>
-                <button type="button" class="btn ghost small" id="export-json-btn">Export JSON</button>
-                <button type="button" class="btn primary small" id="new-lead-btn">+ Add Lead</button>
+                <button type="button" class="btn ghost small" id="export-csv-btn" data-i18n="btn_export_csv">Export CSV</button>
+                <button type="button" class="btn ghost small" id="export-json-btn" data-i18n="btn_export_json">Export JSON</button>
+                <button type="button" class="btn primary small" id="new-lead-btn" data-i18n="btn_add_lead">+ Add Lead</button>
               </div>
             </div>
 
@@ -167,14 +177,14 @@
                 <table>
                   <thead>
                     <tr>
-                      <th>Name &amp; Contact</th>
-                      <th>Company</th>
-                      <th>Interest / Service</th>
-                      <th>Source &amp; UTM</th>
-                      <th>Priority</th>
-                      <th>Status</th>
-                      <th>Deal Value</th>
-                      <th>Received</th>
+                      <th data-i18n="th_name_contact">Name &amp; Contact</th>
+                      <th data-i18n="th_company">Company</th>
+                      <th data-i18n="th_interest">Interest / Service</th>
+                      <th data-i18n="th_source_utm">Source &amp; UTM</th>
+                      <th data-i18n="th_priority">Priority</th>
+                      <th data-i18n="th_status">Status</th>
+                      <th data-i18n="th_deal_value">Deal Value</th>
+                      <th data-i18n="th_received">Received</th>
                     </tr>
                   </thead>
                   <tbody id="leads-table-body"></tbody>
@@ -193,25 +203,29 @@
             <div class="kpi-grid" id="crm-analytics-kpis"></div>
             <div class="two-col">
               <div class="card">
-                <div class="card-head"><h2>Leads by Source</h2></div>
+                <div class="card-head"><h2 data-i18n="card_by_source">Leads by Source</h2></div>
                 <div id="crm-by-source" class="bars-list"></div>
               </div>
               <div class="card">
-                <div class="card-head"><h2>Leads by Interest / Service</h2></div>
+                <div class="card-head"><h2 data-i18n="card_by_interest">Leads by Interest / Service</h2></div>
                 <div id="crm-by-interest" class="bars-list"></div>
               </div>
             </div>
             <div class="two-col">
               <div class="card">
-                <div class="card-head"><h2>Daily Lead Volume (30d)</h2></div>
+                <div class="card-head"><h2 data-i18n="card_daily_trend">Daily Lead Volume (30d)</h2></div>
                 <div id="crm-daily-trend" class="trend-chart"></div>
               </div>
               <div class="card">
-                <div class="card-head"><h2>UTM Campaign Attribution</h2></div>
+                <div class="card-head"><h2 data-i18n="card_campaigns">UTM Campaign Attribution</h2></div>
                 <div class="table-wrap">
                   <table>
                     <thead>
-                      <tr><th>UTM Source</th><th>Campaign</th><th>Leads</th></tr>
+                      <tr>
+                        <th data-i18n="th_utm_source">UTM Source</th>
+                        <th data-i18n="th_campaign">Campaign</th>
+                        <th data-i18n="th_leads">Leads</th>
+                      </tr>
                     </thead>
                     <tbody id="crm-campaigns-body"></tbody>
                   </table>
@@ -225,11 +239,11 @@
             <div class="kpi-grid" id="web-analytics-kpis"></div>
             <div class="two-col">
               <div class="card">
-                <div class="card-head"><h2>Traffic Origins &amp; Dwell Time</h2></div>
+                <div class="card-head"><h2 data-i18n="card_origins_dwell">Traffic Origins &amp; Dwell Time</h2></div>
                 <div id="web-by-origin" class="bars-list"></div>
               </div>
               <div class="card">
-                <div class="card-head"><h2>Devices &amp; Top Locations</h2></div>
+                <div class="card-head"><h2 data-i18n="card_devices_loc">Devices &amp; Top Locations</h2></div>
                 <div id="web-by-device" class="bars-list"></div>
                 <div class="divider"></div>
                 <div id="web-by-location" class="bars-list"></div>
@@ -237,28 +251,28 @@
             </div>
             <div class="two-col">
               <div class="card">
-                <div class="card-head"><h2>Top Pages</h2></div>
+                <div class="card-head"><h2 data-i18n="card_top_pages">Top Pages</h2></div>
                 <div id="web-top-pages" class="bars-list"></div>
               </div>
               <div class="card">
-                <div class="card-head"><h2>CTA &amp; AI Interaction Events</h2></div>
+                <div class="card-head"><h2 data-i18n="card_cta_events">CTA &amp; AI Interaction Events</h2></div>
                 <div id="web-cta-events" class="bars-list"></div>
               </div>
             </div>
             <div class="card">
-              <div class="card-head"><h2>Recent Site Visits (Live Detail)</h2></div>
+              <div class="card-head"><h2 data-i18n="card_recent_visits">Recent Site Visits (Live Detail)</h2></div>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Page</th>
-                      <th>Event</th>
-                      <th>Origin / UTM</th>
-                      <th>Dwell Time</th>
-                      <th>Scroll</th>
-                      <th>Device / Browser</th>
-                      <th>Location</th>
-                      <th>Timestamp</th>
+                      <th data-i18n="th_page">Page</th>
+                      <th data-i18n="th_event">Event</th>
+                      <th data-i18n="th_origin_utm">Origin / UTM</th>
+                      <th data-i18n="th_dwell">Dwell Time</th>
+                      <th data-i18n="th_scroll">Scroll</th>
+                      <th data-i18n="th_device_browser">Device / Browser</th>
+                      <th data-i18n="th_location">Location</th>
+                      <th data-i18n="th_timestamp">Timestamp</th>
                     </tr>
                   </thead>
                   <tbody id="web-recent-body"></tbody>
@@ -272,46 +286,46 @@
             <div class="two-col">
               <div class="card">
                 <div class="card-head">
-                  <h2>Leads Webhook (HMAC-SHA256 Anti-Replay)</h2>
-                  <button type="button" class="btn ghost small" id="rotate-leads-secret">Rotate Secret</button>
+                  <h2 data-i18n="card_wh_leads">Leads Webhook (HMAC-SHA256 Anti-Replay)</h2>
+                  <button type="button" class="btn ghost small" id="rotate-leads-secret" data-i18n="btn_rotate">Rotate Secret</button>
                 </div>
                 <div class="code-field">
-                  <label>Endpoint URL</label>
+                  <label data-i18n="label_endpoint_url">Endpoint URL</label>
                   <div class="copy-row">
                     <input id="wh-leads-url" readonly />
-                    <button type="button" class="btn ghost small" data-copy="wh-leads-url">Copy</button>
+                    <button type="button" class="btn ghost small" data-copy="wh-leads-url" data-i18n="btn_copy">Copy</button>
                   </div>
                 </div>
                 <div class="code-field">
-                  <label>Signing Secret (X-Swift-Signature)</label>
+                  <label data-i18n="label_signing_secret">Signing Secret (X-Swift-Signature)</label>
                   <div class="copy-row">
                     <input id="wh-leads-secret" readonly />
-                    <button type="button" class="btn ghost small" data-copy="wh-leads-secret">Copy</button>
+                    <button type="button" class="btn ghost small" data-copy="wh-leads-secret" data-i18n="btn_copy">Copy</button>
                   </div>
                 </div>
                 <div class="webhook-actions">
-                  <button type="button" class="btn primary small" id="test-webhook-btn">Send Signed Test Lead</button>
+                  <button type="button" class="btn primary small" id="test-webhook-btn" data-i18n="btn_test_wh">Send Signed Test Lead</button>
                   <output id="webhook-test-status" class="muted" aria-live="polite"></output>
                 </div>
               </div>
 
               <div class="card">
                 <div class="card-head">
-                  <h2>Web Analytics Webhook</h2>
-                  <button type="button" class="btn ghost small" id="rotate-analytics-secret">Rotate Secret</button>
+                  <h2 data-i18n="card_wh_analytics">Web Analytics Webhook</h2>
+                  <button type="button" class="btn ghost small" id="rotate-analytics-secret" data-i18n="btn_rotate">Rotate Secret</button>
                 </div>
                 <div class="code-field">
-                  <label>Analytics Endpoint URL</label>
+                  <label data-i18n="label_an_url">Analytics Endpoint URL</label>
                   <div class="copy-row">
                     <input id="wh-analytics-url" readonly />
-                    <button type="button" class="btn ghost small" data-copy="wh-analytics-url">Copy</button>
+                    <button type="button" class="btn ghost small" data-copy="wh-analytics-url" data-i18n="btn_copy">Copy</button>
                   </div>
                 </div>
                 <div class="code-field">
-                  <label>Analytics Secret</label>
+                  <label data-i18n="label_an_secret">Analytics Secret</label>
                   <div class="copy-row">
                     <input id="wh-analytics-secret" readonly />
-                    <button type="button" class="btn ghost small" data-copy="wh-analytics-secret">Copy</button>
+                    <button type="button" class="btn ghost small" data-copy="wh-analytics-secret" data-i18n="btn_copy">Copy</button>
                   </div>
                 </div>
               </div>
@@ -319,23 +333,23 @@
 
             <div class="card">
               <div class="card-head">
-                <h2>Cloudflare Pages Environment Variables (swift.gdtwo.com)</h2>
-                <button type="button" class="btn ghost small" data-copy="wh-cf-snippet">Copy All</button>
+                <h2 data-i18n="card_cf_vars">Cloudflare Pages Environment Variables (swift.gdtwo.com)</h2>
+                <button type="button" class="btn ghost small" data-copy="wh-cf-snippet" data-i18n="btn_copy_all">Copy All</button>
               </div>
               <textarea id="wh-cf-snippet" class="code-block" rows="5" readonly></textarea>
             </div>
 
             <div class="card">
-              <div class="card-head"><h2>Recent Signed Webhook Events</h2></div>
+              <div class="card-head"><h2 data-i18n="card_wh_events">Recent Signed Webhook Events</h2></div>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Event ID</th>
-                      <th>Type</th>
-                      <th>Summary</th>
-                      <th>Source IP</th>
-                      <th>Received</th>
+                      <th data-i18n="th_event_id">Event ID</th>
+                      <th data-i18n="th_type">Type</th>
+                      <th data-i18n="th_summary">Summary</th>
+                      <th data-i18n="th_source_ip">Source IP</th>
+                      <th data-i18n="th_received">Received</th>
                     </tr>
                   </thead>
                   <tbody id="webhook-events-body"></tbody>
@@ -347,18 +361,18 @@
           <!-- TAB: TASKS -->
           <section class="tab-panel" id="tab-tasks">
             <div class="card">
-              <div class="card-head"><h2>Create Follow-Up Task</h2></div>
+              <div class="card-head"><h2 data-i18n="card_create_task">Create Follow-Up Task</h2></div>
               <form id="task-create-form" class="inline-form">
-                <input name="title" required maxlength="240" placeholder="e.g. Call roofing lead with Yelp + AI proposal" />
+                <input name="title" required maxlength="240" data-i18n-ph="ph_task_title" placeholder="e.g. Call roofing lead with Yelp + AI proposal" />
                 <select name="lead_id" id="task-lead-select">
-                  <option value="">No specific lead</option>
+                  <option value="" data-i18n="opt_no_lead">No specific lead</option>
                 </select>
                 <input name="due_date" type="date" aria-label="Due date" />
-                <button type="submit" class="btn primary small">Add Task</button>
+                <button type="submit" class="btn primary small" data-i18n="btn_add_task">Add Task</button>
               </form>
             </div>
             <div class="card">
-              <div class="card-head"><h2>All Tasks</h2></div>
+              <div class="card-head"><h2 data-i18n="card_all_tasks">All Tasks</h2></div>
               <div id="tasks-list" class="tasks-list"></div>
             </div>
           </section>
@@ -374,67 +388,67 @@
           <h2 id="drawer-name">Lead Name</h2>
           <p class="muted" id="drawer-company"></p>
         </div>
-        <button type="button" class="btn ghost small" id="drawer-close">Close</button>
+        <button type="button" class="btn ghost small" id="drawer-close" data-i18n="btn_close">Close</button>
       </div>
       <div class="drawer-body">
         <form id="drawer-edit-form" class="drawer-grid">
           <div class="field">
-            <label>Status</label>
+            <label data-i18n="label_status">Status</label>
             <select name="status">
-              <option value="new">New</option>
-              <option value="contacted">Contacted</option>
-              <option value="qualified">Qualified</option>
-              <option value="proposal">Proposal</option>
-              <option value="won">Won</option>
-              <option value="lost">Lost</option>
+              <option value="new" data-i18n="st_new">New</option>
+              <option value="contacted" data-i18n="st_contacted">Contacted</option>
+              <option value="qualified" data-i18n="st_qualified">Qualified</option>
+              <option value="proposal" data-i18n="st_proposal">Proposal</option>
+              <option value="won" data-i18n="st_won">Won</option>
+              <option value="lost" data-i18n="st_lost">Lost</option>
             </select>
           </div>
           <div class="field">
-            <label>Priority</label>
+            <label data-i18n="label_priority">Priority</label>
             <select name="priority">
-              <option value="hot">Hot</option>
-              <option value="warm">Warm</option>
-              <option value="cold">Cold</option>
+              <option value="hot" data-i18n="pr_hot">Hot</option>
+              <option value="warm" data-i18n="pr_warm">Warm</option>
+              <option value="cold" data-i18n="pr_cold">Cold</option>
             </select>
           </div>
           <div class="field">
-            <label>Deal Value (USD)</label>
+            <label data-i18n="label_deal_val">Deal Value (USD)</label>
             <input name="deal_value" type="number" min="0" step="50" />
           </div>
           <div class="field">
-            <label>Assigned To</label>
-            <input name="assigned_to" placeholder="Owner name" />
+            <label data-i18n="label_assigned">Assigned To</label>
+            <input name="assigned_to" data-i18n-ph="ph_owner" placeholder="Owner name" />
           </div>
-          <button type="submit" class="btn primary small full">Save Changes</button>
+          <button type="submit" class="btn primary small full" data-i18n="btn_save">Save Changes</button>
         </form>
 
         <div class="detail-section">
-          <h3>Contact &amp; Submission Details</h3>
+          <h3 data-i18n="sec_contact_details">Contact &amp; Submission Details</h3>
           <dl id="drawer-meta" class="meta-grid"></dl>
         </div>
 
         <div class="detail-section">
-          <h3>Message &amp; AI Summary</h3>
+          <h3 data-i18n="sec_msg_ai">Message &amp; AI Summary</h3>
           <div class="detail-box" id="drawer-message"></div>
           <div class="detail-box ai-box" id="drawer-ai-summary"></div>
         </div>
 
         <div class="detail-section">
-          <h3>Attribution, UTMs &amp; Technical Context</h3>
+          <h3 data-i18n="sec_attribution">Attribution, UTMs &amp; Technical Context</h3>
           <dl id="drawer-attribution" class="meta-grid"></dl>
         </div>
 
         <div class="detail-section">
-          <h3>Internal Notes</h3>
+          <h3 data-i18n="sec_notes">Internal Notes</h3>
           <form id="drawer-note-form" class="note-form">
-            <textarea name="body" rows="2" required placeholder="Add a call note or follow-up updateâ€¦"></textarea>
-            <button type="submit" class="btn primary small">Add Note</button>
+            <textarea name="body" rows="2" required data-i18n-ph="ph_note" placeholder="Add a call note or follow-up update…"></textarea>
+            <button type="submit" class="btn primary small" data-i18n="btn_add_note">Add Note</button>
           </form>
           <div id="drawer-notes-list" class="notes-list"></div>
         </div>
 
         <div class="drawer-danger">
-          <button type="button" class="btn danger small" id="drawer-delete-btn">Delete Lead</button>
+          <button type="button" class="btn danger small" id="drawer-delete-btn" data-i18n="btn_delete_lead">Delete Lead</button>
         </div>
       </div>
     </aside>
@@ -443,28 +457,28 @@
     <dialog id="new-lead-modal" class="modal">
       <form id="new-lead-form" class="modal-card">
         <div class="card-head">
-          <h2>Add New Lead</h2>
-          <button type="button" class="btn ghost small" id="new-lead-close">Close</button>
+          <h2 data-i18n="modal_new_lead">Add New Lead</h2>
+          <button type="button" class="btn ghost small" id="new-lead-close" data-i18n="btn_close">Close</button>
         </div>
         <div class="drawer-grid">
-          <div class="field"><label>Name *</label><input name="name" required /></div>
-          <div class="field"><label>Email</label><input name="email" type="email" /></div>
-          <div class="field"><label>Phone</label><input name="phone" /></div>
-          <div class="field"><label>Company</label><input name="company" /></div>
-          <div class="field"><label>Interest / Service</label><input name="interest" value="Discovery Call" /></div>
-          <div class="field"><label>Deal Value (USD)</label><input name="deal_value" type="number" min="0" value="0" /></div>
-          <div class="field"><label>City</label><input name="city" /></div>
+          <div class="field"><label data-i18n="label_name_req">Name *</label><input name="name" required /></div>
+          <div class="field"><label data-i18n="label_email">Email</label><input name="email" type="email" /></div>
+          <div class="field"><label data-i18n="label_phone">Phone</label><input name="phone" /></div>
+          <div class="field"><label data-i18n="th_company">Company</label><input name="company" /></div>
+          <div class="field"><label data-i18n="th_interest">Interest / Service</label><input name="interest" value="Discovery Call" /></div>
+          <div class="field"><label data-i18n="label_deal_val">Deal Value (USD)</label><input name="deal_value" type="number" min="0" value="0" /></div>
+          <div class="field"><label data-i18n="label_city">City</label><input name="city" /></div>
           <div class="field">
-            <label>Priority</label>
+            <label data-i18n="label_priority">Priority</label>
             <select name="priority">
-              <option value="warm">Warm</option>
-              <option value="hot">Hot</option>
-              <option value="cold">Cold</option>
+              <option value="warm" data-i18n="pr_warm">Warm</option>
+              <option value="hot" data-i18n="pr_hot">Hot</option>
+              <option value="cold" data-i18n="pr_cold">Cold</option>
             </select>
           </div>
         </div>
-        <div class="field"><label>Message / Notes</label><textarea name="message" rows="3"></textarea></div>
-        <button type="submit" class="btn primary full">Create Lead</button>
+        <div class="field"><label data-i18n="label_msg_notes">Message / Notes</label><textarea name="message" rows="3"></textarea></div>
+        <button type="submit" class="btn primary full" data-i18n="btn_create_lead">Create Lead</button>
       </form>
     </dialog>
 
@@ -472,41 +486,41 @@
     <aside id="copilot-panel" class="copilot-panel" hidden aria-label="Swift CRM Copilot">
       <div class="copilot-head">
         <div>
-          <strong>Swift CRM Copilot</strong>
+          <strong data-i18n="copilot_title">Swift CRM Copilot</strong>
           <span id="copilot-voice-label">CRM-Only Support &amp; Voice Guide</span>
         </div>
         <div class="copilot-head-actions">
           <label class="toggle-speak">
             <input type="checkbox" id="copilot-autospeak" checked />
-            <span>Auto-Speak</span>
+            <span data-i18n="copilot_autospeak">Auto-Speak</span>
           </label>
-          <button type="button" class="btn ghost small invert" id="copilot-close">Close</button>
+          <button type="button" class="btn ghost small invert" id="copilot-close" data-i18n="btn_close">Close</button>
         </div>
       </div>
 
       <div id="copilot-messages" class="copilot-messages" aria-live="polite">
-        <div class="c-msg assistant">
-          Hola â€” soy tu Copilot interno de Swift Mini-CRM. PodÃ©s escribirme o hablarme por micrÃ³fono para consultar cualquier lead, mÃ©trica, visita web o pedirme una guÃ­a paso a paso de uso.
+        <div class="c-msg assistant" id="copilot-welcome-msg" data-i18n="copilot_welcome">
+          Hi — I’m your internal Swift Mini-CRM Copilot. Type or use the mic to ask about any lead, metric, site visit, or step-by-step CRM guide.
         </div>
       </div>
 
       <div id="copilot-chips" class="copilot-chips">
-        <button type="button" class="c-chip">Resumen ejecutivo del CRM</button>
-        <button type="button" class="c-chip">Â¿CuÃ¡les son los leads mÃ¡s calientes?</button>
-        <button type="button" class="c-chip">AnalÃ­ticas de visitas y permanencia</button>
-        <button type="button" class="c-chip">GuÃ­a: Â¿cÃ³mo conecto el webhook?</button>
+        <button type="button" class="c-chip" data-i18n="copilot_chip_1">Executive CRM briefing</button>
+        <button type="button" class="c-chip" data-i18n="copilot_chip_2">Which leads are hottest right now?</button>
+        <button type="button" class="c-chip" data-i18n="copilot_chip_3">Site visits &amp; dwell time analytics</button>
+        <button type="button" class="c-chip" data-i18n="copilot_chip_4">Guide: how do I connect a webhook?</button>
       </div>
 
       <form id="copilot-form" class="copilot-composer">
-        <button type="button" class="mic-btn" id="copilot-mic-btn" aria-label="Ask by voice" title="Ask by voice">
+        <button type="button" class="mic-btn" id="copilot-mic-btn" aria-label="Ask by voice" title="Ask by voice" data-i18n="btn_mic">
           Mic
         </button>
-        <input id="copilot-input" name="question" required maxlength="800" autocomplete="off" placeholder="Ask about leads, visits, or CRM guideâ€¦" />
-        <button type="submit" class="btn primary small">Ask</button>
+        <input id="copilot-input" name="question" required maxlength="800" autocomplete="off" data-i18n-ph="copilot_ph" placeholder="Ask about leads, visits, or CRM guide…" />
+        <button type="submit" class="btn primary small" data-i18n="btn_ask">Ask</button>
       </form>
     </aside>
 
+    <script src="/crm/i18n.js" defer></script>
     <script src="/crm/app.js" defer></script>
   </body>
 </html>
-

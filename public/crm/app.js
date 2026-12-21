@@ -1,22 +1,19 @@
 ﻿(() => {
   const STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
-  const STAGE_LABELS = {
-    new: 'New',
-    contacted: 'Contacted',
-    qualified: 'Qualified',
-    proposal: 'Proposal',
-    won: 'Won',
-    lost: 'Lost',
+  const TAB_TITLE_KEYS = {
+    overview: 'nav_overview',
+    leads: 'nav_leads',
+    pipeline: 'nav_pipeline',
+    'crm-analytics': 'nav_crm_analytics',
+    'web-analytics': 'nav_web_analytics',
+    webhooks: 'nav_webhooks',
+    tasks: 'nav_tasks',
   };
-  const TAB_TITLES = {
-    overview: 'Overview',
-    leads: 'Leads & Contacts',
-    pipeline: 'Pipeline Kanban',
-    'crm-analytics': 'CRM Analytics',
-    'web-analytics': 'Web Analytics',
-    webhooks: 'Webhooks & Integrations',
-    tasks: 'Tasks & Follow-Ups',
-  };
+
+  const t = (key, vars) => (window.SwiftI18n ? window.SwiftI18n.t(key, vars) : key);
+  const stageLabel = (st) => t(`st_${st}`);
+  const priorityLabel = (pr) => t(`pr_${pr}`);
+  const sourceLabel = (src) => t(`src_${src}`);
 
   const state = {
     authenticated: false,
@@ -64,6 +61,28 @@
     return `${m}m ${rem}s`;
   }
 
+  function updateDynamicLabels() {
+    $('#page-title').textContent = t(TAB_TITLE_KEYS[state.activeTab] || 'nav_overview');
+    $('#copilot-voice-label').textContent =
+      state.voiceMode === 'hybrid_openai' ? t('copilot_sub_hybrid') : t('copilot_sub_browser');
+
+    if (!state.authenticated) {
+      if (state.setupAllowed) {
+        $('#auth-mode-pill').textContent = t('auth_pill_setup');
+        $('#auth-title').textContent = t('auth_title_setup');
+        $('#auth-subtitle').textContent = t('auth_sub_setup');
+        $('#auth-fullname-wrap').hidden = false;
+        $('#auth-submit').textContent = t('auth_btn_setup');
+      } else {
+        $('#auth-mode-pill').textContent = t('auth_pill_login');
+        $('#auth-title').textContent = t('auth_title_login');
+        $('#auth-subtitle').textContent = t('auth_sub_login');
+        $('#auth-fullname-wrap').hidden = true;
+        $('#auth-submit').textContent = t('auth_btn_login');
+      }
+    }
+  }
+
   async function api(path, options = {}) {
     const headers = { Accept: 'application/json', ...(options.headers || {}) };
     if (options.body && typeof options.body === 'string' && !headers['Content-Type']) {
@@ -81,6 +100,26 @@
     return { res, data: null };
   }
 
+  // ---------- Language Switcher ----------
+
+  $$('.lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.SwiftI18n?.setLang(btn.dataset.lang);
+    });
+  });
+
+  window.addEventListener('swift-crm-lang-change', async () => {
+    updateDynamicLabels();
+    if (state.authenticated) {
+      renderLeadsTable();
+      renderKanban();
+      renderOverviewLeads();
+      populateTaskLeadSelect();
+      await Promise.all([loadAnalytics(), loadWebhooks(), loadTasks()]);
+      if (state.selectedLeadId) await openLeadDrawer(state.selectedLeadId);
+    }
+  });
+
   // ---------- Auth ----------
 
   async function checkAuth() {
@@ -91,32 +130,19 @@
     state.csrfToken = data.csrfToken || '';
     state.voiceMode = data.voiceMode || 'browser';
 
+    window.SwiftI18n?.applyStaticTranslations();
+
     if (state.authenticated) {
       $('#auth-view').hidden = true;
       $('#app-view').hidden = false;
       $('#user-name').textContent = data.user?.full_name || data.user?.username || 'Admin';
       $('#tenant-label').textContent = data.tenant?.name || 'Swift Ad Solutions';
-      $('#copilot-voice-label').textContent =
-        state.voiceMode === 'hybrid_openai'
-          ? 'CRM-Only Support Â· Hybrid OpenAI + Browser Voice'
-          : 'CRM-Only Support Â· Browser Voice Guide';
+      updateDynamicLabels();
       await refreshAll();
     } else {
       $('#app-view').hidden = true;
       $('#auth-view').hidden = false;
-      if (state.setupAllowed) {
-        $('#auth-mode-pill').textContent = 'First-Time Local Setup';
-        $('#auth-title').textContent = 'Create Your Admin Account';
-        $('#auth-subtitle').textContent = 'Set up your Swift Mini-CRM admin credentials (min. 12-character password).';
-        $('#auth-fullname-wrap').hidden = false;
-        $('#auth-submit').textContent = 'Create Admin & Enter';
-      } else {
-        $('#auth-mode-pill').textContent = 'Secure Agency CRM';
-        $('#auth-title').textContent = 'Sign in to Swift Mini-CRM';
-        $('#auth-subtitle').textContent = 'Access leads, pipeline, site analytics, webhooks, and your AI voice copilot.';
-        $('#auth-fullname-wrap').hidden = true;
-        $('#auth-submit').textContent = 'Sign In';
-      }
+      updateDynamicLabels();
     }
   }
 
@@ -137,7 +163,7 @@
       e.currentTarget.reset();
       await checkAuth();
     } else {
-      $('#auth-error').textContent = data?.error || 'Authentication failed.';
+      $('#auth-error').textContent = data?.error || t('auth_failed');
     }
   });
 
@@ -151,9 +177,9 @@
   // ---------- Tabs ----------
 
   function switchTab(tab) {
-    if (!TAB_TITLES[tab]) return;
+    if (!TAB_TITLE_KEYS[tab]) return;
     state.activeTab = tab;
-    $('#page-title').textContent = TAB_TITLES[tab];
+    $('#page-title').textContent = t(TAB_TITLE_KEYS[tab]);
     $$('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tab}`));
     $('#sidebar').classList.remove('open');
@@ -176,10 +202,10 @@
     }
   }
 
-  function renderBars(container, rows, emptyText = 'No data yet') {
+  function renderBars(container, rows, emptyKey = 'no_data') {
     clear(container);
     if (!rows || rows.length === 0) {
-      container.appendChild(el('p', { class: 'muted' }, emptyText));
+      container.appendChild(el('p', { class: 'muted' }, t(emptyKey)));
       return;
     }
     const max = Math.max(...rows.map((r) => Number(r.value || 0)), 1);
@@ -228,12 +254,12 @@
       tr.addEventListener('click', () => openLeadDrawer(lead.id));
       tr.append(
         el('td', {}, lead.name),
-        el('td', {}, lead.company || 'â€”'),
-        el('td', {}, lead.source),
-        el('td', {}, lead.interest || 'â€”'),
+        el('td', {}, lead.company || '—'),
+        el('td', {}, sourceLabel(lead.source)),
+        el('td', {}, lead.interest || '—'),
         (() => {
           const td = el('td');
-          td.appendChild(el('span', { class: `badge ${lead.status}` }, STAGE_LABELS[lead.status] || lead.status));
+          td.appendChild(el('span', { class: `badge ${lead.status}` }, stageLabel(lead.status)));
           return td;
         })(),
         el('td', {}, fmtMoney(lead.deal_value)),
@@ -243,8 +269,7 @@
     }
     if (state.leads.length === 0) {
       const tr = el('tr');
-      const td = el('td', { colspan: '7', class: 'muted' }, 'No leads yet. Connect your webhook or load sample data.');
-      tr.appendChild(td);
+      tr.appendChild(el('td', { colspan: '7', class: 'muted' }, t('no_leads_yet')));
       tbody.appendChild(tr);
     }
   }
@@ -259,25 +284,25 @@
       const nameTd = el('td');
       nameTd.append(
         el('strong', {}, lead.name),
-        el('div', { class: 'muted' }, [lead.email, lead.phone].filter(Boolean).join(' Â· ') || 'No contact info')
+        el('div', { class: 'muted' }, [lead.email, lead.phone].filter(Boolean).join(' · ') || t('no_contact_info'))
       );
 
       const srcTd = el('td');
       srcTd.append(
-        el('div', {}, lead.source),
-        el('div', { class: 'muted' }, [lead.utm_source, lead.utm_campaign].filter(Boolean).join(' / ') || 'Direct')
+        el('div', {}, sourceLabel(lead.source)),
+        el('div', { class: 'muted' }, [lead.utm_source, lead.utm_campaign].filter(Boolean).join(' / ') || t('direct'))
       );
 
       const priTd = el('td');
-      priTd.appendChild(el('span', { class: `badge ${lead.priority}` }, lead.priority));
+      priTd.appendChild(el('span', { class: `badge ${lead.priority}` }, priorityLabel(lead.priority)));
 
       const stTd = el('td');
-      stTd.appendChild(el('span', { class: `badge ${lead.status}` }, STAGE_LABELS[lead.status] || lead.status));
+      stTd.appendChild(el('span', { class: `badge ${lead.status}` }, stageLabel(lead.status)));
 
       tr.append(
         nameTd,
-        el('td', {}, lead.company || 'â€”'),
-        el('td', {}, lead.interest || 'â€”'),
+        el('td', {}, lead.company || '—'),
+        el('td', {}, lead.interest || '—'),
         srcTd,
         priTd,
         stTd,
@@ -288,7 +313,7 @@
     }
     if (state.leads.length === 0) {
       const tr = el('tr');
-      tr.appendChild(el('td', { colspan: '8', class: 'muted' }, 'No leads match your filters.'));
+      tr.appendChild(el('td', { colspan: '8', class: 'muted' }, t('no_leads_filter')));
       tbody.appendChild(tr);
     }
   }
@@ -301,7 +326,7 @@
       const totalVal = items.reduce((acc, l) => acc + Number(l.deal_value || 0), 0);
       const col = el('div', { class: 'kanban-col' });
       const head = el('div', { class: 'kanban-head' });
-      head.append(el('strong', {}, `${STAGE_LABELS[stage]} (${items.length})`), el('span', {}, fmtMoney(totalVal)));
+      head.append(el('strong', {}, `${stageLabel(stage)} (${items.length})`), el('span', {}, fmtMoney(totalVal)));
       const list = el('div', { class: 'kanban-items' });
 
       for (const lead of items) {
@@ -309,13 +334,13 @@
         card.addEventListener('click', () => openLeadDrawer(lead.id));
         card.append(
           el('strong', {}, lead.name),
-          el('span', { class: 'muted' }, lead.company || lead.interest || lead.source),
-          el('div', {}, `${fmtMoney(lead.deal_value)} Â· ${lead.priority.toUpperCase()}`)
+          el('span', { class: 'muted' }, lead.company || lead.interest || sourceLabel(lead.source)),
+          el('div', {}, `${fmtMoney(lead.deal_value)} · ${priorityLabel(lead.priority).toUpperCase()}`)
         );
         const actions = el('div', { class: 'kanban-card-actions' });
         const idx = STAGES.indexOf(stage);
         if (idx > 0) {
-          const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, 'â†');
+          const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, '←');
           prevBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
             await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx - 1] }) });
@@ -326,7 +351,7 @@
           actions.appendChild(el('span'));
         }
         if (idx < STAGES.length - 1) {
-          const nextBtn = el('button', { type: 'button', class: 'btn primary small' }, 'â†’');
+          const nextBtn = el('button', { type: 'button', class: 'btn primary small' }, '→');
           nextBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
             await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx + 1] }) });
@@ -351,9 +376,9 @@
     const lead = data.lead;
     state.selectedLeadId = lead.id;
 
-    $('#drawer-source-badge').textContent = lead.source;
+    $('#drawer-source-badge').textContent = sourceLabel(lead.source);
     $('#drawer-name').textContent = lead.name;
-    $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' Â· ') || 'No company listed';
+    $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' · ') || t('no_company');
 
     const form = $('#drawer-edit-form');
     form.elements.status.value = lead.status;
@@ -364,33 +389,33 @@
     const meta = $('#drawer-meta');
     clear(meta);
     const metaPairs = [
-      ['Email', lead.email || 'â€”'],
-      ['Phone', lead.phone || 'â€”'],
-      ['Interest', lead.interest || 'â€”'],
-      ['Website', lead.website || 'â€”'],
-      ['Submitted (PT)', lead.submission_date_time || lead.created_at],
-      ['First Contacted', lead.first_contacted_at || 'Not yet'],
+      [t('label_email'), lead.email || '—'],
+      [t('label_phone'), lead.phone || '—'],
+      [t('th_interest'), lead.interest || '—'],
+      ['Website', lead.website || '—'],
+      [t('th_received'), lead.submission_date_time || lead.created_at],
+      ['First Contact', lead.first_contacted_at || t('not_yet')],
     ];
     for (const [k, v] of metaPairs) {
       meta.append(el('dt', {}, k), el('dd', {}, v));
     }
 
-    $('#drawer-message').textContent = lead.message || 'No message provided.';
+    $('#drawer-message').textContent = lead.message || t('no_message');
     $('#drawer-ai-summary').textContent = lead.ai_summary
-      ? `AI Summary:\n${lead.ai_summary}`
-      : 'No AI summary attached to this lead.';
+      ? `${t('ai_summary_prefix')}\n${lead.ai_summary}`
+      : t('no_ai_summary');
 
     const attr = $('#drawer-attribution');
     clear(attr);
     const attrPairs = [
-      ['Page URL', lead.page_url || 'â€”'],
-      ['Page Title', lead.page_title || 'â€”'],
-      ['UTM Source', lead.utm_source || 'â€”'],
-      ['UTM Medium', lead.utm_medium || 'â€”'],
-      ['UTM Campaign', lead.utm_campaign || 'â€”'],
-      ['UTM Content / Term', [lead.utm_content, lead.utm_term].filter(Boolean).join(' / ') || 'â€”'],
-      ['Client IP', lead.client_ip || 'â€”'],
-      ['User Agent', lead.user_agent || 'â€”'],
+      ['Page URL', lead.page_url || '—'],
+      ['Page Title', lead.page_title || '—'],
+      ['UTM Source', lead.utm_source || '—'],
+      ['UTM Medium', lead.utm_medium || '—'],
+      ['UTM Campaign', lead.utm_campaign || '—'],
+      ['UTM Content / Term', [lead.utm_content, lead.utm_term].filter(Boolean).join(' / ') || '—'],
+      ['Client IP', lead.client_ip || '—'],
+      ['User Agent', lead.user_agent || '—'],
     ];
     for (const [k, v] of attrPairs) {
       attr.append(el('dt', {}, k), el('dd', {}, v));
@@ -400,11 +425,11 @@
     clear(notesList);
     for (const n of lead.notes || []) {
       const item = el('div', { class: 'note-item' });
-      item.append(el('small', {}, `${n.author} Â· ${n.created_at.replace('T', ' ').slice(0, 16)}`), el('div', {}, n.body));
+      item.append(el('small', {}, `${n.author} · ${n.created_at.replace('T', ' ').slice(0, 16)}`), el('div', {}, n.body));
       notesList.appendChild(item);
     }
     if (!lead.notes || lead.notes.length === 0) {
-      notesList.appendChild(el('p', { class: 'muted' }, 'No internal notes yet.'));
+      notesList.appendChild(el('p', { class: 'muted' }, t('no_notes')));
     }
 
     $('#lead-drawer').hidden = false;
@@ -499,18 +524,18 @@
     $('#seed-banner').hidden = crm.total_leads > 0 || web.total_events > 0;
 
     renderKpis($('#overview-kpis'), [
-      { label: 'Total Leads', value: crm.total_leads, sub: `${crm.new_leads} new` },
-      { label: 'Qualified / Won', value: crm.qualified_leads, sub: `${crm.qualification_rate}% qual. rate` },
-      { label: 'Conversion Rate', value: `${crm.conversion_rate}%`, sub: `${crm.won_leads} closed won` },
-      { label: 'Active Pipeline', value: fmtMoney(crm.pipeline_value), sub: `${fmtMoney(crm.won_value)} won` },
-      { label: 'Site Visits (30d)', value: web.pageviews, sub: `${web.unique_visitors} unique visitors` },
-      { label: 'Avg Dwell Time', value: fmtDwell(web.avg_dwell_seconds), sub: `${web.avg_scroll_depth}% avg scroll` },
+      { label: t('kpi_total_leads'), value: crm.total_leads, sub: t('kpi_new_sub', { n: crm.new_leads }) },
+      { label: t('kpi_qual_won'), value: crm.qualified_leads, sub: t('kpi_qual_sub', { n: crm.qualification_rate }) },
+      { label: t('kpi_conv_rate'), value: `${crm.conversion_rate}%`, sub: t('kpi_won_sub', { n: crm.won_leads }) },
+      { label: t('kpi_active_pipe'), value: fmtMoney(crm.pipeline_value), sub: t('kpi_won_val_sub', { v: fmtMoney(crm.won_value) }) },
+      { label: t('kpi_site_visits'), value: web.pageviews, sub: t('kpi_unique_sub', { n: web.unique_visitors }) },
+      { label: t('kpi_avg_dwell'), value: fmtDwell(web.avg_dwell_seconds), sub: t('kpi_avg_scroll_sub', { n: web.avg_scroll_depth }) },
     ]);
 
     renderBars(
       $('#overview-funnel'),
       STAGES.map((st) => ({
-        label: STAGE_LABELS[st],
+        label: stageLabel(st),
         value: crm.by_status?.[st]?.count || 0,
         display: `${crm.by_status?.[st]?.count || 0} (${fmtMoney(crm.by_status?.[st]?.value || 0)})`,
       }))
@@ -521,22 +546,21 @@
       (web.by_origin || []).map((o) => ({
         label: o.origin,
         value: o.visits,
-        display: `${o.visits} visits Â· ${fmtDwell(o.avg_dwell)}`,
+        display: `${o.visits} · ${fmtDwell(o.avg_dwell)}`,
       })),
-      'No site visits tracked yet'
+      'no_visits_yet'
     );
 
-    // CRM Analytics Tab
     renderKpis($('#crm-analytics-kpis'), [
-      { label: 'Total Leads', value: crm.total_leads },
-      { label: 'Qualification Rate', value: `${crm.qualification_rate}%` },
-      { label: 'Close Rate', value: `${crm.conversion_rate}%` },
-      { label: 'Open Pipeline', value: fmtMoney(crm.pipeline_value) },
-      { label: 'Closed Won Revenue', value: fmtMoney(crm.won_value) },
-      { label: 'Open Tasks', value: crm.open_tasks },
+      { label: t('kpi_total_leads'), value: crm.total_leads },
+      { label: t('kpi_qual_rate'), value: `${crm.qualification_rate}%` },
+      { label: t('kpi_close_rate'), value: `${crm.conversion_rate}%` },
+      { label: t('kpi_open_pipe'), value: fmtMoney(crm.pipeline_value) },
+      { label: t('kpi_won_rev'), value: fmtMoney(crm.won_value) },
+      { label: t('kpi_open_tasks'), value: crm.open_tasks },
     ]);
 
-    renderBars($('#crm-by-source'), (crm.by_source || []).map((s) => ({ label: s.source, value: s.count })));
+    renderBars($('#crm-by-source'), (crm.by_source || []).map((s) => ({ label: sourceLabel(s.source), value: s.count })));
     renderBars($('#crm-by-interest'), (crm.by_interest || []).map((i) => ({ label: i.interest, value: i.count })));
 
     const trendBox = $('#crm-daily-trend');
@@ -544,12 +568,12 @@
     const maxDay = Math.max(...(crm.daily_trend || []).map((d) => d.count), 1);
     for (const d of crm.daily_trend || []) {
       const col = el('div', { class: 'trend-col' });
-      const bar = el('div', { class: 'trend-bar', title: `${d.day}: ${d.count} leads` });
+      const bar = el('div', { class: 'trend-bar', title: `${d.day}: ${d.count}` });
       bar.style.height = `${Math.max(8, Math.round((d.count / maxDay) * 100))}%`;
       col.append(bar, el('span', {}, d.day.slice(5)));
       trendBox.appendChild(col);
     }
-    if (!crm.daily_trend?.length) trendBox.appendChild(el('p', { class: 'muted' }, 'No lead activity yet.'));
+    if (!crm.daily_trend?.length) trendBox.appendChild(el('p', { class: 'muted' }, t('no_lead_activity')));
 
     const campBody = $('#crm-campaigns-body');
     clear(campBody);
@@ -559,14 +583,13 @@
       campBody.appendChild(tr);
     }
 
-    // Web Analytics Tab
     renderKpis($('#web-analytics-kpis'), [
-      { label: 'Pageviews (30d)', value: web.pageviews },
-      { label: 'Unique Visitors', value: web.unique_visitors },
-      { label: 'Sessions', value: web.sessions },
-      { label: 'Avg Dwell Time', value: fmtDwell(web.avg_dwell_seconds) },
-      { label: 'Avg Scroll Depth', value: `${web.avg_scroll_depth}%` },
-      { label: 'Total Tracked Events', value: web.total_events },
+      { label: t('kpi_pageviews'), value: web.pageviews },
+      { label: t('kpi_unique_visitors'), value: web.unique_visitors },
+      { label: t('kpi_sessions'), value: web.sessions },
+      { label: t('kpi_avg_dwell'), value: fmtDwell(web.avg_dwell_seconds) },
+      { label: t('kpi_avg_scroll'), value: `${web.avg_scroll_depth}%` },
+      { label: t('kpi_total_events'), value: web.total_events },
     ]);
 
     renderBars(
@@ -574,21 +597,21 @@
       (web.by_origin || []).map((o) => ({
         label: o.origin,
         value: o.visits,
-        display: `${o.visits} Â· ${fmtDwell(o.avg_dwell)}`,
+        display: `${o.visits} · ${fmtDwell(o.avg_dwell)}`,
       })),
-      'Waiting for visitor traffic'
+      'waiting_traffic'
     );
-    renderBars($('#web-by-device'), (web.by_device || []).map((d) => ({ label: d.device, value: d.count })), 'No devices yet');
-    renderBars($('#web-by-location'), (web.by_location || []).map((l) => ({ label: l.location, value: l.count })), 'No locations yet');
+    renderBars($('#web-by-device'), (web.by_device || []).map((d) => ({ label: d.device, value: d.count })), 'no_devices');
+    renderBars($('#web-by-location'), (web.by_location || []).map((l) => ({ label: l.location, value: l.count })), 'no_locations');
     renderBars(
       $('#web-top-pages'),
-      (web.top_pages || []).map((p) => ({ label: p.path, value: p.visits, display: `${p.visits} Â· ${fmtDwell(p.avg_dwell)}` })),
-      'No pages yet'
+      (web.top_pages || []).map((p) => ({ label: p.path, value: p.visits, display: `${p.visits} · ${fmtDwell(p.avg_dwell)}` })),
+      'no_pages'
     );
     renderBars(
       $('#web-cta-events'),
       (web.cta_events || []).map((e) => ({ label: `${e.event} (${e.label})`, value: e.count })),
-      'No CTA clicks recorded yet'
+      'no_ctas'
     );
 
     const recentBody = $('#web-recent-body');
@@ -601,15 +624,15 @@
         el('td', {}, [v.utm_source || v.referrer_domain, v.utm_campaign].filter(Boolean).join(' / ')),
         el('td', {}, fmtDwell(v.dwell_seconds)),
         el('td', {}, `${v.scroll_depth}%`),
-        el('td', {}, `${v.device_type} Â· ${v.browser}/${v.os}`),
-        el('td', {}, [v.city, v.country].filter(Boolean).join(', ') || 'â€”'),
+        el('td', {}, `${v.device_type} · ${v.browser}/${v.os}`),
+        el('td', {}, [v.city, v.country].filter(Boolean).join(', ') || '—'),
         el('td', {}, (v.created_at || '').replace('T', ' ').slice(0, 16))
       );
       recentBody.appendChild(tr);
     }
     if (!web.recent_visits?.length) {
       const tr = el('tr');
-      tr.appendChild(el('td', { colspan: '8', class: 'muted' }, 'No visits recorded yet.'));
+      tr.appendChild(el('td', { colspan: '8', class: 'muted' }, t('no_visits_yet')));
       recentBody.appendChild(tr);
     }
   }
@@ -632,15 +655,15 @@
       tr.append(
         el('td', {}, ev.event_id),
         el('td', {}, ev.endpoint_type),
-        el('td', {}, ev.summary || 'â€”'),
-        el('td', {}, ev.source_ip || 'â€”'),
+        el('td', {}, ev.summary || '—'),
+        el('td', {}, ev.source_ip || '—'),
         el('td', {}, (ev.received_at || '').replace('T', ' ').slice(0, 19))
       );
       tbody.appendChild(tr);
     }
     if (!data.events?.length) {
       const tr = el('tr');
-      tr.appendChild(el('td', { colspan: '5', class: 'muted' }, 'No webhook events received yet.'));
+      tr.appendChild(el('td', { colspan: '5', class: 'muted' }, t('no_wh_events')));
       tbody.appendChild(tr);
     }
   }
@@ -651,7 +674,7 @@
       if (!target) return;
       await navigator.clipboard.writeText(target.value).catch(() => {});
       const prev = btn.textContent;
-      btn.textContent = 'Copied!';
+      btn.textContent = t('btn_copied');
       setTimeout(() => (btn.textContent = prev), 1400);
     });
   });
@@ -665,11 +688,11 @@
     await loadWebhooks();
   });
   $('#test-webhook-btn').addEventListener('click', async () => {
-    $('#webhook-test-status').textContent = 'Sending signed test eventâ€¦';
+    $('#webhook-test-status').textContent = t('wh_testing');
     const { res, data } = await api('/api/crm/webhooks/test', { method: 'POST' });
     $('#webhook-test-status').textContent = res.ok
-      ? `Delivered! Event ${data.event_id} created lead.`
-      : data?.error || 'Test failed.';
+      ? t('wh_delivered', { id: data.event_id })
+      : data?.error || t('wh_failed');
     await refreshAll();
   });
 
@@ -679,9 +702,9 @@
     const sel = $('#task-lead-select');
     const prev = sel.value;
     clear(sel);
-    sel.appendChild(el('option', { value: '' }, 'No specific lead'));
+    sel.appendChild(el('option', { value: '' }, t('opt_no_lead')));
     for (const l of state.leads) {
-      sel.appendChild(el('option', { value: l.id }, `${l.name} (${l.company || l.source})`));
+      sel.appendChild(el('option', { value: l.id }, `${l.name} (${l.company || sourceLabel(l.source)})`));
     }
     sel.value = prev;
   }
@@ -691,25 +714,25 @@
     if (!data?.ok) return;
     const box = $('#tasks-list');
     clear(box);
-    for (const t of data.tasks || []) {
-      const row = el('div', { class: `task-row ${t.status === 'done' ? 'done' : ''}` });
+    for (const task of data.tasks || []) {
+      const row = el('div', { class: `task-row ${task.status === 'done' ? 'done' : ''}` });
       const left = el('div', { class: 'task-left' });
       const cb = el('input', { type: 'checkbox' });
-      cb.checked = t.status === 'done';
+      cb.checked = task.status === 'done';
       cb.addEventListener('change', async () => {
-        await api(`/api/crm/tasks/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }) });
+        await api(`/api/crm/tasks/${task.id}`, { method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }) });
         await refreshAll();
       });
       const text = el('div');
       text.append(
-        el('strong', {}, t.title),
-        el('div', { class: 'muted' }, [t.lead_name, t.due_date ? `Due ${t.due_date}` : ''].filter(Boolean).join(' Â· ') || 'General task')
+        el('strong', {}, task.title),
+        el('div', { class: 'muted' }, [task.lead_name, task.due_date ? `${t('due_prefix')} ${task.due_date}` : ''].filter(Boolean).join(' · ') || t('general_task'))
       );
       left.append(cb, text);
-      row.append(left, el('span', { class: 'badge' }, t.status));
+      row.append(left, el('span', { class: 'badge' }, task.status));
       box.appendChild(row);
     }
-    if (!data.tasks?.length) box.appendChild(el('p', { class: 'muted' }, 'No tasks yet.'));
+    if (!data.tasks?.length) box.appendChild(el('p', { class: 'muted' }, t('no_tasks')));
   }
 
   $('#task-create-form').addEventListener('submit', async (e) => {
@@ -770,7 +793,8 @@
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = /[Ã¡Ã©Ã­Ã³ÃºÃ±Â¿Â¡]/i.test(text) ? 'es-ES' : 'en-US';
+      const isEs = window.SwiftI18n?.getLang() === 'es' || /[áéíóúñ¿¡]/i.test(text);
+      utter.lang = isEs ? 'es-MX' : 'en-US';
       window.speechSynthesis.speak(utter);
     }
   }
@@ -781,11 +805,15 @@
     div.appendChild(el('div', {}, text));
     if (role === 'assistant') {
       const tools = el('div', { class: 'c-msg-tools' });
-      const speakBtn = el('button', { type: 'button', class: 'btn ghost small' }, 'Listen');
+      const speakBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('btn_listen'));
       speakBtn.addEventListener('click', () => speakText(text));
       tools.appendChild(speakBtn);
-      if (suggestedTab && TAB_TITLES[suggestedTab]) {
-        const navBtn = el('button', { type: 'button', class: 'btn primary small' }, `Open ${TAB_TITLES[suggestedTab]} â†’`);
+      if (suggestedTab && TAB_TITLE_KEYS[suggestedTab]) {
+        const navBtn = el(
+          'button',
+          { type: 'button', class: 'btn primary small' },
+          t('btn_open_tab', { tab: t(TAB_TITLE_KEYS[suggestedTab]) })
+        );
         navBtn.addEventListener('click', () => switchTab(suggestedTab));
         tools.appendChild(navBtn);
       }
@@ -821,7 +849,7 @@
         speakText(data.reply);
       }
     } else {
-      appendCopilotMsg('assistant', data?.error || 'Could not reach Copilot.');
+      appendCopilotMsg('assistant', data?.error || t('copilot_err'));
     }
   }
 
@@ -834,7 +862,7 @@
     btn.addEventListener('click', () => askCopilot(btn.textContent || ''));
   });
 
-  // Hybrid Voice Input (OpenAI Whisper when available, automatic Web Speech API fallback)
+  // Hybrid Voice Input
   const micBtn = $('#copilot-mic-btn');
   micBtn.addEventListener('click', async () => {
     if (state.recording && state.mediaRecorder) {
@@ -850,7 +878,7 @@
         state.mediaRecorder = mr;
         state.recording = true;
         micBtn.classList.add('recording');
-        micBtn.textContent = 'Stop';
+        micBtn.textContent = t('btn_stop');
 
         mr.ondataavailable = (ev) => {
           if (ev.data.size > 0) state.audioChunks.push(ev.data);
@@ -858,8 +886,8 @@
         mr.onstop = async () => {
           state.recording = false;
           micBtn.classList.remove('recording');
-          micBtn.textContent = 'Mic';
-          stream.getTracks().forEach((t) => t.stop());
+          micBtn.textContent = t('btn_mic');
+          stream.getTracks().forEach((tck) => tck.stop());
           const blob = new Blob(state.audioChunks, { type: mr.mimeType || 'audio/webm' });
           const res = await fetch('/api/crm/copilot/transcribe', {
             method: 'POST',
@@ -890,14 +918,14 @@
   function startBrowserSpeechRecognition() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      appendCopilotMsg('assistant', 'Voice input is not supported in this browser. Type your question below.');
+      appendCopilotMsg('assistant', t('copilot_no_voice'));
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = navigator.language || 'es-ES';
+    rec.lang = window.SwiftI18n?.getLang() === 'es' ? 'es-MX' : 'en-US';
     rec.interimResults = false;
     micBtn.classList.add('recording');
-    micBtn.textContent = 'Listeningâ€¦';
+    micBtn.textContent = t('btn_listening');
     rec.onresult = (ev) => {
       const transcript = ev.results?.[0]?.[0]?.transcript || '';
       if (transcript) askCopilot(transcript);
@@ -905,7 +933,7 @@
     rec.onerror = () => {};
     rec.onend = () => {
       micBtn.classList.remove('recording');
-      micBtn.textContent = 'Mic';
+      micBtn.textContent = t('btn_mic');
     };
     rec.start();
   }
@@ -916,4 +944,3 @@
 
   checkAuth();
 })();
-
