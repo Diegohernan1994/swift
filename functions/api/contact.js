@@ -1,18 +1,13 @@
-import type { APIRoute } from 'astro';
-import { getClientIp } from '../../lib/env';
-import { deliverLead } from '../../lib/leads';
-import { checkRateLimit } from '../../lib/rateLimit';
-
-export const prerender = false;
+import { checkRateLimit, deliverLead, getClientIp } from './_shared.js';
 
 const limits = { name: 120, email: 254, phone: 40, company: 160, message: 4000 };
 const maxBytes = 32768;
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export async function onRequestPost({ request, env }) {
   const wantsJson = request.headers.get('accept')?.includes('application/json');
 
-  function reply(status: number, message: string, extra: Record<string, unknown> = {}) {
-    const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+  function reply(status, message, extra = {}) {
+    const headers = { 'Cache-Control': 'no-store' };
     if (typeof extra.retryAfter === 'number') {
       headers['Retry-After'] = String(extra.retryAfter);
     }
@@ -41,10 +36,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return reply(413, 'Check the length of your message.');
   }
 
-  let raw: Record<string, string> = {};
+  let raw = {};
   if (isJson) {
     try {
-      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const parsed = JSON.parse(rawText);
       for (const [k, v] of Object.entries(parsed)) {
         raw[k] = typeof v === 'string' ? v : '';
       }
@@ -58,14 +53,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
     });
   }
 
-  // Honeypot check: silently acknowledge obvious bots without forwarding or marking accepted
   if (raw._gotcha && raw._gotcha.trim().length > 0) {
     return wantsJson
       ? Response.json({ ok: true, accepted: false, message: 'Thank you!' }, { status: 200 })
       : new Response('Thank you!', { status: 200 });
   }
 
-  const data: Record<string, string> = {};
+  const data = {};
   for (const [key, limit] of Object.entries(limits)) {
     const value = raw[key]?.trim();
     if (!value || value.length > limit) return reply(400, 'Please check all fields.');
@@ -81,7 +75,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const result = await deliverLead(request, locals, {
+    const result = await deliverLead(request, env, {
       name: data.name,
       email: data.email,
       phone: data.phone,
@@ -107,4 +101,4 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   return reply(201, 'Thank you! We’ve received your message.');
-};
+}

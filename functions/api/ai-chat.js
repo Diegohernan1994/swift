@@ -1,10 +1,4 @@
-import type { APIRoute } from 'astro';
-import { getClientIp, getEnv } from '../../lib/env';
-import { deliverLead } from '../../lib/leads';
-import { callOpenAI, type ChatMessage } from '../../lib/openai';
-import { checkRateLimit } from '../../lib/rateLimit';
-
-export const prerender = false;
+import { callOpenAI, checkRateLimit, deliverLead, getClientIp, getEnv } from './_shared.js';
 
 const MAX_BYTES = 24576;
 
@@ -33,16 +27,7 @@ Return ONLY valid JSON with this exact shape:
   "suggestedPrompts": ["Short follow-up chip 1", "Short follow-up chip 2"]
 }`;
 
-interface IncomingMessage {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-function buildDemoReply(history: IncomingMessage[]): {
-  reply: string;
-  showHandoff: boolean;
-  suggestedPrompts: string[];
-} {
+function buildDemoReply(history) {
   const last = (history[history.length - 1]?.content || '').toLowerCase();
   const isSpanish = /\b(hola|precio|quiero|tengo|negocio|clientes|anuncios|agendar|llamada)\b/.test(last);
 
@@ -80,7 +65,7 @@ function buildDemoReply(history: IncomingMessage[]): {
   };
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export async function onRequestPost({ request, env }) {
   const ip = getClientIp(request);
   const rate = checkRateLimit(`ai-chat:${ip}`, 25, 10 * 60 * 1000);
   if (!rate.allowed) {
@@ -95,34 +80,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return Response.json({ ok: false, error: 'Payload too large.' }, { status: 413 });
   }
 
-  let body: {
-    action?: 'chat' | 'handoff';
-    messages?: IncomingMessage[];
-    lead?: {
-      name?: string;
-      email?: string;
-      phone?: string;
-      company?: string;
-      interest?: string;
-    };
-    url?: string;
-    title?: string;
-    utms?: Record<string, string>;
-  };
-
+  let body;
   try {
     body = JSON.parse(rawText);
   } catch {
     return Response.json({ ok: false, error: 'Invalid JSON.' }, { status: 400 });
   }
 
-  const apiKey = getEnv(locals, 'OPENAI_API_KEY');
-  const model = getEnv(locals, 'OPENAI_MODEL') || 'gpt-4o-mini';
+  const apiKey = getEnv(env, 'OPENAI_API_KEY');
+  const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
 
-  const sanitizedHistory: IncomingMessage[] = Array.isArray(body.messages)
+  const sanitizedHistory = Array.isArray(body.messages)
     ? body.messages
         .filter(
-          (m): m is IncomingMessage =>
+          (m) =>
             (m.role === 'user' || m.role === 'assistant') &&
             typeof m.content === 'string' &&
             m.content.trim().length > 0
@@ -131,7 +102,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
         .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 800) }))
     : [];
 
-  // Lead handoff from AI Concierge -> Mini-CRM Webhook
   if (body.action === 'handoff' && body.lead) {
     const name = (body.lead.name || '').trim();
     const email = (body.lead.email || '').trim();
@@ -167,11 +137,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
           ],
         });
       } catch {
-        // Keep transcript fallback if summary fails
+        // keep transcript fallback
       }
     }
 
-    await deliverLead(request, locals, {
+    await deliverLead(request, env, {
       name,
       email,
       phone,
@@ -212,23 +182,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const messages: ChatMessage[] = [
-      { role: 'system', content: SYSTEM_PROMPT },
-      ...sanitizedHistory,
-    ];
     const raw = await callOpenAI({
       apiKey,
       model,
-      messages,
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...sanitizedHistory],
       temperature: 0.5,
       maxTokens: 320,
       jsonMode: true,
     });
-    const parsed = JSON.parse(raw) as {
-      reply?: string;
-      showHandoff?: boolean;
-      suggestedPrompts?: string[];
-    };
+    const parsed = JSON.parse(raw);
 
     return Response.json(
       {
@@ -249,4 +211,4 @@ export const POST: APIRoute = async ({ request, locals }) => {
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }
-};
+}

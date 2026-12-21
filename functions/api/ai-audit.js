@@ -1,23 +1,8 @@
-import type { APIRoute } from 'astro';
-import { getClientIp, getEnv } from '../../lib/env';
-import { callOpenAI } from '../../lib/openai';
-import { checkRateLimit } from '../../lib/rateLimit';
-
-export const prerender = false;
+import { callOpenAI, checkRateLimit, getClientIp, getEnv } from './_shared.js';
 
 const MAX_BYTES = 8192;
 
-interface SiteSnapshot {
-  url: string;
-  reachable: boolean;
-  title?: string;
-  description?: string;
-  hasForm?: boolean;
-  hasViewport?: boolean;
-  hasChatHint?: boolean;
-}
-
-function isSafePublicUrl(rawUrl: string): URL | null {
+function isSafePublicUrl(rawUrl) {
   let candidate = rawUrl.trim();
   if (!candidate) return null;
   if (!/^https?:\/\//i.test(candidate)) {
@@ -48,7 +33,7 @@ function isSafePublicUrl(rawUrl: string): URL | null {
   }
 }
 
-async function inspectPublicSite(rawUrl: string): Promise<SiteSnapshot | null> {
+async function inspectPublicSite(rawUrl) {
   const safeUrl = isSafePublicUrl(rawUrl);
   if (!safeUrl) return null;
 
@@ -79,14 +64,7 @@ async function inspectPublicSite(rawUrl: string): Promise<SiteSnapshot | null> {
   }
 }
 
-function buildDemoAudit(input: {
-  businessType: string;
-  city: string;
-  channels: string;
-  goal: string;
-  site: SiteSnapshot | null;
-}) {
-  const { businessType, city, channels, site } = input;
+function buildDemoAudit({ businessType, city, channels, site }) {
   const siteNote = site?.reachable
     ? `Your site (${site.url}) loaded${site.title ? ` as "${site.title}"` : ''}${site.hasChatHint ? ', and shows a chat widget' : ', with no instant AI lead-qualification layer detected'}.`
     : 'A dedicated, fast-loading landing page paired with instant qualification is essential before scaling paid traffic.';
@@ -124,7 +102,7 @@ function buildDemoAudit(input: {
   };
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export async function onRequestPost({ request, env }) {
   const ip = getClientIp(request);
   const rate = checkRateLimit(`ai-audit:${ip}`, 10, 15 * 60 * 1000);
   if (!rate.allowed) {
@@ -139,14 +117,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return Response.json({ ok: false, error: 'Payload too large.' }, { status: 413 });
   }
 
-  let body: {
-    businessType?: string;
-    city?: string;
-    website?: string;
-    channels?: string;
-    goal?: string;
-  };
-
+  let body;
   try {
     body = JSON.parse(rawText);
   } catch {
@@ -167,16 +138,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const site = website ? await inspectPublicSite(website) : null;
-  const apiKey = getEnv(locals, 'OPENAI_API_KEY');
-  const model = getEnv(locals, 'OPENAI_MODEL') || 'gpt-4o-mini';
+  const apiKey = getEnv(env, 'OPENAI_API_KEY');
+  const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
 
   if (!apiKey) {
     return Response.json(
-      {
-        ok: true,
-        mode: 'demo',
-        audit: buildDemoAudit({ businessType, city, channels, goal, site }),
-      },
+      { ok: true, mode: 'demo', audit: buildDemoAudit({ businessType, city, channels, goal, site }) },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -234,12 +201,8 @@ Provide exactly 3 items in "opportunities".`;
     );
   } catch {
     return Response.json(
-      {
-        ok: true,
-        mode: 'fallback',
-        audit: buildDemoAudit({ businessType, city, channels, goal, site }),
-      },
+      { ok: true, mode: 'fallback', audit: buildDemoAudit({ businessType, city, channels, goal, site }) },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }
-};
+}
