@@ -6,3 +6,8 @@ dist/
 !.env.example
 *.log
 .swift-inbox/
+crm/data/
+crm/*.sqlite3
+crm/*.sqlite3-*
+crm/**/__pycache__/
+crm/**/*.pyc
