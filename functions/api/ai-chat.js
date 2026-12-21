@@ -90,6 +90,13 @@ export async function onRequestPost({ request, env }) {
 
   const apiKey = getEnv(env, 'OPENAI_API_KEY');
   const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
+  const mode = typeof body.mode === 'string' ? body.mode : 'swift';
+  const modeDirective =
+    mode === 'deep'
+      ? '\nActive Mode: DEEP STRATEGY — Provide a structured, step-by-step 3-bullet action plan before asking your next qualifying question (max 5 sentences).'
+      : mode === 'scholar'
+        ? '\nActive Mode: AUDIT — Diagnose Yelp hyperlocal presence, Google PPC intent, landing page conversion friction, and Speed-to-Lead response time with concrete benchmarks (max 4 sentences).'
+        : '\nActive Mode: SWIFT — Keep your reply ultra-punchy, fast, and conversational (2–3 short sentences).';
 
   const sanitizedHistory = Array.isArray(body.messages)
     ? body.messages
@@ -186,9 +193,9 @@ export async function onRequestPost({ request, env }) {
     const raw = await callOpenAI({
       apiKey,
       model,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...sanitizedHistory],
+      messages: [{ role: 'system', content: SYSTEM_PROMPT + modeDirective }, ...sanitizedHistory],
       temperature: 0.5,
-      maxTokens: 320,
+      maxTokens: mode === 'deep' ? 420 : 320,
       jsonMode: true,
     });
     const parsed = JSON.parse(raw);
