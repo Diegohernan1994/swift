@@ -1,0 +1,511 @@
+<section class="ai-audit frame" id="ai-audit" aria-labelledby="ai-audit-heading">
+  <div class="audit-shell">
+    <div class="audit-top">
+      <div class="audit-intro">
+        <span class="audit-badge">Live GPT Growth Audit</span>
+        <h2 id="ai-audit-heading">Get a Free 60-Second AI Conversion Audit</h2>
+        <p>
+          Tell our AI strategist your industry, target city, and optional website. It evaluates local intent,
+          conversion friction, and speed-to-lead gaps—and returns 3 concrete moves you can deploy immediately.
+        </p>
+        <ul class="audit-points">
+          <li>Real website metadata &amp; conversion check (when URL is provided)</li>
+          <li>Tailored to Yelp, Google PPC, Meta Ads &amp; AI Speed-to-Lead</li>
+          <li>Instant brief ready to bring into your Discovery Call</li>
+        </ul>
+      </div>
+
+      <form class="audit-form" id="swift-audit-form" method="post" action="/api/ai-audit">
+        <div class="field">
+          <label for="audit-business">Business Type / Industry *</label>
+          <input
+            id="audit-business"
+            name="businessType"
+            required
+            maxlength="120"
+            placeholder="e.g. Roofing Contractor, Kitchen Remodeling, MedSpa"
+          />
+        </div>
+        <div class="field">
+          <label for="audit-city">City / Service Area *</label>
+          <input
+            id="audit-city"
+            name="city"
+            required
+            maxlength="120"
+            placeholder="e.g. Los Angeles, CA"
+          />
+        </div>
+        <div class="field">
+          <label for="audit-website">Website URL (optional)</label>
+          <input
+            id="audit-website"
+            name="website"
+            maxlength="240"
+            placeholder="https://yourbusiness.com"
+          />
+        </div>
+        <div class="field">
+          <label for="audit-channels">Current Ad Channels (optional)</label>
+          <input
+            id="audit-channels"
+            name="channels"
+            maxlength="200"
+            placeholder="e.g. Yelp, Google Ads, Meta, Referrals"
+          />
+        </div>
+        <button type="submit" class="audit-submit">Generate Free AI Audit</button>
+        <output class="audit-error" aria-live="polite"></output>
+      </form>
+    </div>
+
+    <div class="audit-results" id="swift-audit-results" hidden aria-live="polite">
+      <div class="results-header">
+        <div>
+          <span class="results-mode" id="audit-mode-label">AI Growth Brief</span>
+          <h3 id="audit-result-headline"></h3>
+          <p id="audit-result-summary"></p>
+        </div>
+        <div class="score-box">
+          <strong id="audit-result-score">0</strong>
+          <span>/ 100<br />Readiness</span>
+        </div>
+      </div>
+
+      <div class="opps-grid" id="audit-opps-grid"></div>
+
+      <div class="results-footer">
+        <div class="recs" id="audit-recs"></div>
+        <p class="next-step" id="audit-next-step"></p>
+        <button type="button" class="use-audit-btn" id="audit-to-contact">
+          Send This Brief to Our Team &amp; Book Discovery Call
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const auditForm = document.querySelector<HTMLFormElement>('#swift-audit-form');
+  const auditSubmit = auditForm?.querySelector<HTMLButtonElement>('.audit-submit');
+  const auditError = auditForm?.querySelector<HTMLOutputElement>('.audit-error');
+  const resultsBox = document.querySelector<HTMLElement>('#swift-audit-results');
+  const modeLabel = document.querySelector<HTMLElement>('#audit-mode-label');
+  const headlineEl = document.querySelector<HTMLElement>('#audit-result-headline');
+  const summaryEl = document.querySelector<HTMLElement>('#audit-result-summary');
+  const scoreEl = document.querySelector<HTMLElement>('#audit-result-score');
+  const oppsGrid = document.querySelector<HTMLElement>('#audit-opps-grid');
+  const recsEl = document.querySelector<HTMLElement>('#audit-recs');
+  const nextStepEl = document.querySelector<HTMLElement>('#audit-next-step');
+  const toContactBtn = document.querySelector<HTMLButtonElement>('#audit-to-contact');
+
+  let lastAuditSummaryText = '';
+
+  function clearChildren(el: HTMLElement | null) {
+    if (!el) return;
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  auditForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!auditSubmit || auditSubmit.disabled) return;
+
+    const formData = new FormData(auditForm);
+    const payload = {
+      businessType: String(formData.get('businessType') || '').trim(),
+      city: String(formData.get('city') || '').trim(),
+      website: String(formData.get('website') || '').trim(),
+      channels: String(formData.get('channels') || '').trim(),
+    };
+
+    if (!payload.businessType || !payload.city) {
+      if (auditError) auditError.textContent = 'Please enter your business type and city.';
+      return;
+    }
+
+    auditSubmit.disabled = true;
+    auditSubmit.textContent = 'Analyzing with Swift AI…';
+    if (auditError) auditError.textContent = '';
+
+    try {
+      const response = await fetch('/api/ai-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.ok || !data.audit) {
+        if (auditError) auditError.textContent = data.error || 'Unable to generate audit right now.';
+        return;
+      }
+
+      const audit = data.audit;
+      if (modeLabel) {
+        modeLabel.textContent = data.mode === 'gpt' ? 'Powered by GPT · Live Audit' : 'Swift AI Growth Brief';
+      }
+      if (headlineEl) headlineEl.textContent = audit.headline || 'Your AI Growth Audit';
+      if (summaryEl) summaryEl.textContent = audit.summary || '';
+      if (scoreEl) scoreEl.textContent = String(audit.score ?? 70);
+
+      clearChildren(oppsGrid);
+      const opportunities = Array.isArray(audit.opportunities) ? audit.opportunities.slice(0, 3) : [];
+      for (const opp of opportunities) {
+        const card = document.createElement('div');
+        card.className = 'opp-card';
+
+        const area = document.createElement('span');
+        area.className = 'opp-area';
+        area.textContent = opp.area || 'Opportunity';
+
+        const finding = document.createElement('p');
+        finding.className = 'opp-finding';
+        finding.textContent = opp.finding || '';
+
+        const action = document.createElement('p');
+        action.className = 'opp-action';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Recommended Move: ';
+        action.appendChild(strong);
+        action.appendChild(document.createTextNode(opp.action || ''));
+
+        const impact = document.createElement('span');
+        impact.className = 'opp-impact';
+        impact.textContent = opp.impact || '';
+
+        card.append(area, finding, action, impact);
+        oppsGrid?.appendChild(card);
+      }
+
+      clearChildren(recsEl);
+      const recs = Array.isArray(audit.recommendedServices) ? audit.recommendedServices : [];
+      for (const rec of recs) {
+        const pill = document.createElement('span');
+        pill.className = 'rec-pill';
+        pill.textContent = String(rec);
+        recsEl?.appendChild(pill);
+      }
+
+      if (nextStepEl) nextStepEl.textContent = audit.nextStep || '';
+
+      lastAuditSummaryText = [
+        `AI Audit Request — ${payload.businessType} (${payload.city})`,
+        payload.website ? `Website: ${payload.website}` : '',
+        `Readiness Score: ${audit.score ?? 70}/100`,
+        `Key Moves: ${opportunities.map((o: { area?: string }) => o.area).join(' | ')}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      if (resultsBox) {
+        resultsBox.hidden = false;
+        resultsBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch {
+      if (auditError) auditError.textContent = 'Connection error. Please try again.';
+    } finally {
+      auditSubmit.disabled = false;
+      auditSubmit.textContent = 'Generate Free AI Audit';
+    }
+  });
+
+  toContactBtn?.addEventListener('click', () => {
+    const contactForm = document.querySelector<HTMLFormElement>('#form form');
+    if (contactForm) {
+      const msgField = contactForm.querySelector<HTMLTextAreaElement>('textarea[name="message"]');
+      const aiSummaryField = contactForm.querySelector<HTMLInputElement>('input[name="ai_summary"]');
+      const interestField = contactForm.querySelector<HTMLInputElement>('input[name="interest"]');
+      if (msgField && lastAuditSummaryText) msgField.value = lastAuditSummaryText;
+      if (aiSummaryField) aiSummaryField.value = lastAuditSummaryText;
+      if (interestField) interestField.value = 'AI Growth Audit + Discovery Call';
+    }
+    const target = document.querySelector('#form');
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const nameInput = document.querySelector<HTMLInputElement>('#form input[name="name"]');
+    setTimeout(() => nameInput?.focus(), 450);
+  });
+</script>
+
+<style>
+  .ai-audit {
+    margin-top: 5.5rem;
+    margin-bottom: 4.5rem;
+  }
+  .audit-shell {
+    background: #0d0d11;
+    color: #fff;
+    padding: 4rem 4.5rem;
+    border-top: 5px solid var(--purple);
+  }
+  .audit-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3.5rem;
+    align-items: start;
+  }
+  .audit-badge {
+    display: inline-block;
+    background: var(--purple);
+    color: #fff;
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    padding: .4rem .85rem;
+    margin-bottom: 1.25rem;
+  }
+  h2 {
+    font-size: clamp(2rem, 3.6vw, 3rem);
+    line-height: 1.02;
+    font-weight: 700;
+  }
+  .audit-intro > p {
+    margin-top: 1.25rem;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: #d6d3df;
+  }
+  .audit-points {
+    margin-top: 1.75rem;
+    display: grid;
+    gap: .85rem;
+  }
+  .audit-points li {
+    position: relative;
+    padding-left: 1.4rem;
+    font-size: .95rem;
+    line-height: 1.4;
+    color: #ece9f5;
+  }
+  .audit-points li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .45rem;
+    width: .45rem;
+    height: .45rem;
+    background: var(--purple);
+  }
+  .audit-form {
+    background: #17171f;
+    border: 1px solid #2c2a3a;
+    padding: 2.25rem;
+    display: grid;
+    gap: 1.15rem;
+  }
+  .field {
+    display: grid;
+    gap: .45rem;
+  }
+  label {
+    font-size: .8125rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #cfc8e2;
+  }
+  .audit-form input {
+    width: 100%;
+    min-width: 0;
+    background: #0d0d11;
+    border: 1px solid #353247;
+    color: #fff;
+    padding: .85rem 1rem;
+    font-size: .95rem;
+    line-height: 1.3;
+  }
+  .audit-form input::placeholder {
+    color: #8b869e;
+  }
+  .audit-form input:focus {
+    outline: none;
+    border-color: var(--purple);
+  }
+  .audit-submit {
+    margin-top: .5rem;
+    width: 100%;
+    min-height: 3.1rem;
+    background: var(--purple);
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 800;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    padding: .9rem 1.25rem;
+    transition: background .2s, opacity .2s;
+  }
+  .audit-submit:hover {
+    background: #8747d3;
+  }
+  .audit-submit:disabled {
+    opacity: .65;
+    cursor: progress;
+  }
+  .audit-error {
+    color: #ff9eb5;
+    font-size: .9rem;
+    font-weight: 600;
+  }
+  .audit-error:empty {
+    display: none;
+  }
+
+  .audit-results {
+    margin-top: 3rem;
+    padding-top: 2.75rem;
+    border-top: 1px solid #2c2a3a;
+  }
+  .results-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 2rem;
+    flex-wrap: wrap;
+  }
+  .results-mode {
+    display: inline-block;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: #b78ef0;
+    margin-bottom: .5rem;
+  }
+  .results-header h3 {
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    line-height: 1.15;
+  }
+  .results-header p {
+    margin-top: .75rem;
+    max-width: 44rem;
+    color: #d6d3df;
+    line-height: 1.5;
+  }
+  .score-box {
+    flex: none;
+    background: #17171f;
+    border: 1px solid var(--purple);
+    padding: 1rem 1.4rem;
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+  }
+  .score-box strong {
+    font-size: 2.5rem;
+    line-height: 1;
+    color: #c7a2f8;
+  }
+  .score-box span {
+    font-size: .78rem;
+    line-height: 1.25;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: #cfc8e2;
+  }
+  .opps-grid {
+    margin-top: 2rem;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  .opps-grid :global(.opp-card) {
+    background: #17171f;
+    border: 1px solid #2c2a3a;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+  }
+  .opps-grid :global(.opp-area) {
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: #c7a2f8;
+  }
+  .opps-grid :global(.opp-finding) {
+    font-size: .95rem;
+    line-height: 1.45;
+    color: #e4e1ed;
+  }
+  .opps-grid :global(.opp-action) {
+    font-size: .95rem;
+    line-height: 1.45;
+    color: #fff;
+  }
+  .opps-grid :global(.opp-impact) {
+    margin-top: auto;
+    padding-top: .65rem;
+    border-top: 1px solid #2a2838;
+    font-size: .82rem;
+    font-weight: 700;
+    color: #9ee6c2;
+  }
+  .results-footer {
+    margin-top: 2rem;
+    display: grid;
+    gap: 1rem;
+  }
+  .recs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+  }
+  .recs :global(.rec-pill) {
+    font-size: .78rem;
+    font-weight: 700;
+    padding: .35rem .8rem;
+    background: #231b33;
+    border: 1px solid #4e347a;
+    color: #e7dcfa;
+  }
+  .next-step {
+    color: #d6d3df;
+    font-size: .98rem;
+    line-height: 1.45;
+  }
+  .use-audit-btn {
+    justify-self: start;
+    background: #fff;
+    color: #0d0d11;
+    border: 1px solid #fff;
+    padding: .9rem 1.6rem;
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    transition: background .2s, color .2s, border-color .2s;
+  }
+  .use-audit-btn:hover {
+    background: var(--purple);
+    border-color: var(--purple);
+    color: #fff;
+  }
+
+  @media (max-width: 1024px) {
+    .audit-shell {
+      padding: 3rem 2rem;
+    }
+    .audit-top,
+    .opps-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 767px) {
+    .ai-audit {
+      margin-top: 4rem;
+      margin-bottom: 2.5rem;
+    }
+    .audit-shell {
+      padding: 2.25rem 1.25rem;
+    }
+    .audit-form {
+      padding: 1.25rem;
+    }
+    .use-audit-btn {
+      width: 100%;
+      letter-spacing: .08em;
+      padding-inline: .85rem;
+    }
+  }
+</style>

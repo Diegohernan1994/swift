@@ -1,0 +1,159 @@
+---
+import Socials from './Socials.astro';
+const items = [
+  ['#home', 'Home'],
+  ['#service', 'Services'],
+  ['#yelp', 'Yelp’s Advertising'],
+  ['#partners', 'Partners'],
+  ['#ai', 'AI Growth Systems'],
+  ['#ai-audit', 'Free AI Audit'],
+  ['#contact', 'Contact Us'],
+];
+---
+<header>
+  <a class="logo" href="#home" aria-label="Swift home">
+    <img src="/media/swift.svg" width="472" height="127" alt="Swift" />
+  </a>
+  <button class="toggle" aria-label="Open menu" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog">
+    <img src="/media/menu.svg" width="21" height="20" alt="" />
+  </button>
+</header>
+
+<dialog id="menu" aria-label="Site menu">
+  <div class="panel">
+    <button class="close" aria-label="Close menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="2" d="m3 3 18 18M21 3 3 21" />
+      </svg>
+    </button>
+    <nav aria-label="Main">
+      {items.map(([href, label]) => <a href={href}>{label}</a>)}
+    </nav>
+    <Socials />
+  </div>
+</dialog>
+
+<script>
+  const header = document.querySelector('header')!;
+  const toggle = header.querySelector('button')!;
+  const menu = document.querySelector<HTMLDialogElement>('#menu')!;
+
+  function updateHeader() {
+    header.classList.toggle('scrolled', window.scrollY >= 60);
+  }
+  updateHeader();
+  window.addEventListener('scroll', updateHeader, { passive: true });
+
+  function openMenu() {
+    if (menu.open) return;
+    toggle.focus({ preventScroll: true });
+    menu.showModal();
+    toggle.setAttribute('aria-expanded', 'true');
+  }
+  toggle.addEventListener('click', openMenu);
+
+  // After a fast swipe, mobile browsers can drop the next synthesized click.
+  let tap: Touch | undefined;
+  toggle.addEventListener('touchstart', (event) => {
+    tap = event.touches.length === 1 ? event.touches[0] : undefined;
+  }, { passive: true });
+  toggle.addEventListener('touchcancel', () => { tap = undefined; });
+  toggle.addEventListener('touchend', (event) => {
+    const start = tap;
+    tap = undefined;
+    if (!start || event.touches.length) return;
+    const end = event.changedTouches[0];
+    if (Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY) > 10) return;
+    event.preventDefault();
+    openMenu();
+  }, { passive: false });
+  menu.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target === menu || (target instanceof Element && target.closest('a, .close'))) menu.close();
+  });
+  menu.addEventListener('close', () => toggle.setAttribute('aria-expanded', 'false'));
+</script>
+
+<style>
+  header {
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--header-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 3.4375rem 0 5.625rem;
+    z-index: 10;
+    transition: background .3s;
+  }
+  header.scrolled { background: #020202; }
+  header :focus-visible { outline-color: white; }
+  .logo { width: 11.5625rem; }
+  .toggle {
+    display: grid;
+    place-items: center;
+    width: 4.25rem;
+    height: 2.75rem;
+    margin-top: .8125rem;
+    touch-action: manipulation;
+    background: black;
+  }
+  .toggle img { width: 1.25rem; }
+  .toggle:hover { background: var(--purple); }
+
+  :global(html:has(#menu[open])) { overflow: hidden; }
+  dialog {
+    position: fixed;
+    inset: 0 0 0 auto;
+    background: white;
+    border: 0;
+    margin: 0;
+    width: min(24.6875rem, 100%);
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    padding: 0;
+    overscroll-behavior: contain;
+  }
+  dialog[open] { animation: enter .55s ease-out; }
+  @keyframes enter { from { transform: translateX(100%); opacity: 0; } }
+  dialog::backdrop { background: #00000085; }
+  .panel { min-height: 100%; padding: 14% 8% 10%; }
+  .close {
+    width: 2.75rem;
+    height: 2.75rem;
+    display: grid;
+    place-items: center;
+    margin: -.625rem 0 1.75rem -.625rem;
+  }
+  nav {
+    display: grid;
+    gap: .3125rem;
+    padding-bottom: 3.25rem;
+    border-bottom: 2px solid;
+    margin-bottom: 3.25rem;
+  }
+  nav a { font-size: 1.5625rem; font-weight: 700; line-height: 4.5rem; }
+  nav a:hover, .close:hover { color: var(--purple); }
+
+  @media (max-width: 767px) {
+    header { padding: 0 clamp(.75rem, 4.6vw, 1.5rem) 0 .625rem; padding-top: 1.5rem; }
+    .logo { width: min(11.3125rem, 51vw); }
+    .toggle { width: 2.375rem; height: 2.0625rem; margin: 0; position: relative; }
+    .toggle::after { content: ""; position: absolute; inset: -.5rem; }
+    .scrolled { padding-top: 0; }
+    dialog { width: min(17.1875rem, 100%); }
+    .panel { padding: 10%; }
+    nav { gap: 0; margin-bottom: 2rem; padding-bottom: 2rem; }
+    nav a { font-size: 1.375rem; line-height: clamp(3rem, 9svh, 4.375rem); }
+  }
+  @media (max-height: 500px) {
+    header { padding-top: 0; }
+    .logo { width: 8.5rem; }
+    .toggle { margin-top: 0; }
+    .panel { padding-block: 1rem; }
+    .close { margin-bottom: .25rem; }
+    nav { gap: 0; padding-bottom: 1rem; margin-bottom: 1rem; }
+    nav a { line-height: 2.75rem; }
+  }
+</style>

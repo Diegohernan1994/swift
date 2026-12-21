@@ -1,0 +1,465 @@
+<div class="swift-ai-root" id="swift-ai-widget">
+  <button
+    type="button"
+    class="ai-launcher"
+    id="swift-ai-toggle"
+    aria-haspopup="dialog"
+    aria-expanded="false"
+    aria-controls="swift-ai-panel"
+  >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linejoin="round"
+      />
+    </svg>
+    <span>Ask Swift AI</span>
+  </button>
+
+  <section
+    class="ai-panel"
+    id="swift-ai-panel"
+    role="dialog"
+    aria-label="Swift AI Growth Concierge"
+    hidden
+  >
+    <header class="ai-panel-head">
+      <div>
+        <strong>Swift AI Concierge</strong>
+        <span>Speed-to-Lead Demo · Powered by GPT</span>
+      </div>
+      <button type="button" class="ai-close" id="swift-ai-close" aria-label="Close Swift AI">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke="currentColor" stroke-width="2" d="m4 4 16 16M20 4 4 20" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="ai-messages" id="swift-ai-messages" aria-live="polite">
+      <div class="msg assistant">
+        Hi! I’m Swift AI—the same Speed-to-Lead assistant we build for clients. Tell me your business type or marketing goal and I’ll map out the fastest way to grow your leads.
+      </div>
+    </div>
+
+    <div class="ai-chips" id="swift-ai-chips">
+      <button type="button" class="chip">Grow Yelp &amp; Google PPC leads</button>
+      <button type="button" class="chip">Install AI Speed-to-Lead on my site</button>
+    </div>
+
+    <form class="ai-handoff" id="swift-ai-handoff" hidden>
+      <p class="handoff-title">Ready for a tailored Discovery Call?</p>
+      <input name="name" required maxlength="120" placeholder="Your Name *" aria-label="Your Name" />
+      <input name="email" type="email" required maxlength="254" placeholder="Work Email *" aria-label="Work Email" />
+      <input name="phone" type="tel" maxlength="40" placeholder="Phone (optional)" aria-label="Phone" />
+      <button type="submit" class="handoff-submit">Send Brief to Swift Team</button>
+      <output class="handoff-status" aria-live="polite"></output>
+    </form>
+
+    <form class="ai-composer" id="swift-ai-composer">
+      <input
+        type="text"
+        name="prompt"
+        id="swift-ai-input"
+        required
+        maxlength="600"
+        autocomplete="off"
+        placeholder="Ask about Yelp, PPC, or AI systems…"
+        aria-label="Message Swift AI"
+      />
+      <button type="submit" class="ai-send" aria-label="Send message">Send</button>
+    </form>
+  </section>
+</div>
+
+<script>
+  const toggleBtn = document.querySelector<HTMLButtonElement>('#swift-ai-toggle');
+  const panel = document.querySelector<HTMLElement>('#swift-ai-panel');
+  const closeBtn = document.querySelector<HTMLButtonElement>('#swift-ai-close');
+  const messagesBox = document.querySelector<HTMLElement>('#swift-ai-messages');
+  const chipsBox = document.querySelector<HTMLElement>('#swift-ai-chips');
+  const composer = document.querySelector<HTMLFormElement>('#swift-ai-composer');
+  const input = document.querySelector<HTMLInputElement>('#swift-ai-input');
+  const sendBtn = composer?.querySelector<HTMLButtonElement>('.ai-send');
+  const handoffForm = document.querySelector<HTMLFormElement>('#swift-ai-handoff');
+  const handoffStatus = handoffForm?.querySelector<HTMLOutputElement>('.handoff-status');
+
+  const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  let busy = false;
+
+  function openPanel() {
+    if (!panel || !toggleBtn) return;
+    panel.hidden = false;
+    toggleBtn.setAttribute('aria-expanded', 'true');
+    input?.focus();
+  }
+
+  function closePanel() {
+    if (!panel || !toggleBtn) return;
+    panel.hidden = true;
+    toggleBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  toggleBtn?.addEventListener('click', () => {
+    if (panel?.hidden) openPanel();
+    else closePanel();
+  });
+
+  closeBtn?.addEventListener('click', closePanel);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && panel && !panel.hidden) closePanel();
+  });
+
+  document.querySelectorAll('[data-open-swift-ai]').forEach((el) => {
+    el.addEventListener('click', openPanel);
+  });
+
+  function appendMessage(role: 'user' | 'assistant', text: string) {
+    if (!messagesBox) return;
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    div.textContent = text;
+    messagesBox.appendChild(div);
+    messagesBox.scrollTop = messagesBox.scrollHeight;
+  }
+
+  function renderChips(prompts: string[]) {
+    if (!chipsBox) return;
+    while (chipsBox.firstChild) chipsBox.removeChild(chipsBox.firstChild);
+    for (const text of prompts.slice(0, 3)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip';
+      btn.textContent = text;
+      btn.addEventListener('click', () => sendMessage(text));
+      chipsBox.appendChild(btn);
+    }
+  }
+
+  chipsBox?.querySelectorAll<HTMLButtonElement>('.chip').forEach((btn) => {
+    btn.addEventListener('click', () => sendMessage(btn.textContent || ''));
+  });
+
+  async function sendMessage(text: string) {
+    const clean = text.trim();
+    if (!clean || busy) return;
+    busy = true;
+    if (sendBtn) sendBtn.disabled = true;
+
+    appendMessage('user', clean);
+    history.push({ role: 'user', content: clean });
+    if (input) input.value = '';
+
+    const typing = document.createElement('div');
+    typing.className = 'msg assistant typing';
+    typing.textContent = 'Thinking…';
+    messagesBox?.appendChild(typing);
+    if (messagesBox) messagesBox.scrollTop = messagesBox.scrollHeight;
+
+    try {
+      const res = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ action: 'chat', messages: history }),
+      });
+      const data = await res.json();
+      typing.remove();
+
+      if (res.ok && data.ok && data.reply) {
+        appendMessage('assistant', data.reply);
+        history.push({ role: 'assistant', content: data.reply });
+        if (Array.isArray(data.suggestedPrompts) && data.suggestedPrompts.length > 0) {
+          renderChips(data.suggestedPrompts);
+        }
+        if (data.showHandoff && handoffForm) {
+          handoffForm.hidden = false;
+        }
+      } else {
+        appendMessage('assistant', data.error || 'Sorry, I hit a snag. Please try again or use the form below.');
+      }
+    } catch {
+      typing.remove();
+      appendMessage('assistant', 'Connection issue—please try again in a moment.');
+    } finally {
+      busy = false;
+      if (sendBtn) sendBtn.disabled = false;
+      input?.focus();
+    }
+  }
+
+  composer?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendMessage(input?.value || '');
+  });
+
+  handoffForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = handoffForm.querySelector<HTMLButtonElement>('.handoff-submit');
+    if (!btn || btn.disabled) return;
+
+    const fd = new FormData(handoffForm);
+    const params = new URLSearchParams(window.location.search);
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    if (handoffStatus) handoffStatus.textContent = '';
+
+    try {
+      const res = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          action: 'handoff',
+          messages: history,
+          lead: {
+            name: String(fd.get('name') || ''),
+            email: String(fd.get('email') || ''),
+            phone: String(fd.get('phone') || ''),
+          },
+          url: window.location.href,
+          title: document.title,
+          utms: {
+            utm_source: params.get('utm_source') || '',
+            utm_medium: params.get('utm_medium') || '',
+            utm_campaign: params.get('utm_campaign') || '',
+            utm_content: params.get('utm_content') || '',
+            utm_term: params.get('utm_term') || '',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        handoffForm.reset();
+        if (handoffStatus) handoffStatus.textContent = data.message || 'Sent to our team!';
+        appendMessage('assistant', data.message || 'Sent! Our team will reach out shortly.');
+      } else if (handoffStatus) {
+        handoffStatus.textContent = data.error || 'Please check your name and email.';
+      }
+    } catch {
+      if (handoffStatus) handoffStatus.textContent = 'Could not send right now. Please try again.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Send Brief to Swift Team';
+    }
+  });
+</script>
+
+<style>
+  .swift-ai-root {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 40;
+    max-width: calc(100vw - 1.5rem);
+  }
+  .ai-launcher {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    background: var(--purple);
+    color: #fff;
+    border: 1px solid #fff3;
+    padding: .8rem 1.2rem;
+    font-size: .8125rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+    transition: background .2s, transform .2s;
+  }
+  .ai-launcher:hover {
+    background: #5b2699;
+    transform: translateY(-2px);
+  }
+  .ai-panel {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 4.85rem;
+    width: min(24rem, calc(100vw - 1.5rem));
+    max-height: min(37rem, calc(100svh - 6.5rem));
+    background: #fff;
+    color: #111;
+    border: 1px solid #d9d2ea;
+    box-shadow: 0 20px 50px rgb(0 0 0 / 28%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .ai-panel[hidden] {
+    display: none;
+  }
+  .ai-panel-head {
+    background: #0d0d11;
+    color: #fff;
+    padding: 1rem 1.15rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    border-bottom: 3px solid var(--purple);
+  }
+  .ai-panel-head strong {
+    display: block;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+  .ai-panel-head span {
+    display: block;
+    font-size: .72rem;
+    color: #c7a2f8;
+    margin-top: .15rem;
+  }
+  .ai-close {
+    width: 2rem;
+    height: 2rem;
+    display: grid;
+    place-items: center;
+    color: #fff;
+  }
+  .ai-close:hover {
+    color: #c7a2f8;
+  }
+  .ai-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    background: #faf9fd;
+  }
+  .ai-messages :global(.msg) {
+    max-width: 88%;
+    padding: .75rem .9rem;
+    font-size: .92rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .ai-messages :global(.msg.assistant) {
+    align-self: flex-start;
+    background: #fff;
+    border: 1px solid #e5dff2;
+    color: #15151a;
+  }
+  .ai-messages :global(.msg.user) {
+    align-self: flex-end;
+    background: var(--purple);
+    color: #fff;
+  }
+  .ai-messages :global(.msg.typing) {
+    opacity: .7;
+    font-style: italic;
+  }
+  .ai-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding: .55rem .9rem;
+    background: #faf9fd;
+    border-top: 1px solid #eeeaf7;
+  }
+  .ai-chips:empty {
+    display: none;
+  }
+  .ai-chips :global(.chip) {
+    border: 1px solid var(--purple);
+    color: var(--purple);
+    background: #fff;
+    padding: .35rem .65rem;
+    font-size: .75rem;
+    font-weight: 700;
+    text-align: left;
+  }
+  .ai-chips :global(.chip:hover) {
+    background: var(--purple);
+    color: #fff;
+  }
+  .ai-handoff {
+    padding: .85rem 1rem;
+    background: #f4effb;
+    border-top: 1px solid #dfd4f5;
+    display: grid;
+    gap: .5rem;
+  }
+  .ai-handoff[hidden] {
+    display: none;
+  }
+  .handoff-title {
+    font-size: .82rem;
+    font-weight: 800;
+    color: var(--purple);
+  }
+  .ai-handoff input {
+    background: #fff;
+    border: 1px solid #cfc4e8;
+    padding: .5rem .7rem;
+    font-size: .85rem;
+    width: 100%;
+    min-width: 0;
+  }
+  .handoff-submit {
+    background: var(--purple);
+    color: #fff;
+    padding: .6rem .9rem;
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .handoff-status {
+    font-size: .8rem;
+    font-weight: 700;
+    color: var(--purple);
+  }
+  .handoff-status:empty {
+    display: none;
+  }
+  .ai-composer {
+    display: flex;
+    border-top: 1px solid #e5dff2;
+    background: #fff;
+  }
+  .ai-composer input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    padding: .85rem .95rem;
+    font-size: .9rem;
+  }
+  .ai-composer input:focus {
+    outline: none;
+  }
+  .ai-send {
+    background: #0d0d11;
+    color: #fff;
+    padding: 0 1.1rem;
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .ai-send:hover {
+    background: var(--purple);
+  }
+  .ai-send:disabled {
+    opacity: .6;
+  }
+
+  @media (max-width: 480px) {
+    .swift-ai-root {
+      right: .75rem;
+      bottom: .75rem;
+    }
+    .ai-launcher {
+      padding: .7rem .95rem;
+      font-size: .72rem;
+    }
+    .ai-panel {
+      right: .75rem;
+      bottom: 4.25rem;
+      width: calc(100vw - 1.5rem);
+    }
+  }
+</style>

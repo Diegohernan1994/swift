@@ -1,0 +1,140 @@
+<section class="hero" id="home" aria-labelledby="headline">
+  <video
+    class="reel"
+    aria-hidden="true"
+    muted
+    loop
+    playsinline
+    preload="none"
+    poster="/media/reel-poster.jpg"
+    width="1920"
+    height="1080"
+  >
+    <source media="(max-width: 600px) and (orientation: portrait)" src="/media/reel-mobile.mp4" type="video/mp4" />
+    <source src="/media/reel2.mp4" type="video/mp4" />
+  </video>
+  <div class="intro">
+    <h1 id="headline">Guiding Your Business Growth, One Strategy at a Time</h1>
+    <a href="#form">
+      <img src="/media/arrow.svg" width="19" height="8" alt="" />
+      Schedule Your Discovery Call
+    </a>
+  </div>
+</section>
+
+<script>
+  const reel = document.querySelector<HTMLVideoElement>('.reel')!;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let inView = true;
+  function syncPlayback() {
+    if (reduce.matches || document.hidden || !inView) {
+      reel.pause();
+    } else {
+      reel.muted = true;
+      reel.play().catch(() => { /* The poster stays visible if autoplay is blocked. */ });
+    }
+  }
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    syncPlayback();
+  }).observe(reel);
+  reduce.addEventListener('change', syncPlayback);
+  document.addEventListener('visibilitychange', syncPlayback);
+</script>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-height: 54.625rem;
+    isolation: isolate;
+    background: #292824;
+    color: white;
+    padding: 8.25rem 0;
+  }
+  .reel {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .intro { width: min(100% - 4.125rem, 83.5rem); margin: auto; }
+  h1 {
+    max-width: 77.4375rem;
+    font-size: 5.625rem;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 0 .625rem rgb(0 0 0 / 35%);
+  }
+  a {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    width: min(25.5625rem, 100%);
+    padding: .9375rem 1.875rem;
+    margin-top: 1.25rem;
+    border: 1px solid var(--purple);
+    background: var(--purple);
+    text-align: center;
+    font-weight: 600;
+    font-size: .6875rem;
+    line-height: .9375rem;
+    letter-spacing: .25rem;
+    text-transform: uppercase;
+  }
+  a:focus-visible { outline-color: white; }
+  a img { width: .875rem; flex: none; translate: 0 -.125rem; transition: transform .2s; }
+  a:hover img { transform: translateX(.25rem); }
+  @media (min-width: 1601px) {
+    .hero { min-height: 61.8125rem; }
+    .intro { width: min(100% - 5rem, 77.4375rem); }
+  }
+  @media (min-width: 1920px) {
+    .hero { min-height: 60rem; }
+    .intro { width: min(100% - 5rem, 94.625rem); }
+    h1 { max-width: 82.1875rem; }
+    a { width: 26.875rem; margin-left: .25rem; }
+  }
+  @media (min-width: 1281px) and (max-width: 1440px) {
+    h1 { max-width: min(77.4375rem, 91% + 1.5rem); }
+    a { width: min(25.5625rem, 30% + .5rem); }
+  }
+  @media (min-width: 768px) and (max-width: 1280px) {
+    .intro { width: calc(100% - 3.5rem); margin-left: 3.0625rem; }
+    h1 { font-size: clamp(4.375rem, 6.96vw, 5.5625rem); line-height: 5.625rem; }
+    a { margin-left: .375rem; width: max(23.625rem, 39%); }
+  }
+  @media (max-width: 767px) {
+    .hero { min-height: clamp(32rem, 100svh, 46.0625rem); padding: 7rem 0; }
+    .intro { width: min(100% - 2.5rem, 33rem); text-align: center; }
+    h1 {
+      font-size: clamp(1.9375rem, 11.54vw, 2.8125rem);
+      line-height: 1.1111;
+      padding-left: min(4.1vw, 1rem);
+    }
+    a {
+      width: 100%;
+      justify-content: center;
+      padding: .875rem .5rem;
+      font-size: .625rem;
+      letter-spacing: clamp(.04rem, calc(1.2vw - .1rem), .19375rem);
+    }
+  }
+  @media (max-width: 300px) {
+    .intro { width: calc(100% - 1.25rem); }
+    h1 { padding-left: 0; }
+    a { letter-spacing: .055rem; gap: .4375rem; padding-inline: .25rem; }
+  }
+  @media (max-height: 500px) and (orientation: portrait) {
+    .hero { min-height: 100svh; padding: 4.5rem 0 1rem; }
+    h1 { font-size: clamp(1.625rem, 9.5vw, 2.125rem); }
+  }
+  @media (max-height: 650px) and (orientation: landscape) {
+    .hero { min-height: 100svh; padding: 5.625rem 0 3rem; }
+    h1 { font-size: clamp(2rem, 6.25vw, 4rem); line-height: 1.05; }
+  }
+</style>

@@ -1,0 +1,119 @@
+---
+const heading = 'Connect with customers who are ready to purchase your product and services.';
+---
+<section class="yelp frame" id="yelp" aria-labelledby="yelp-title">
+  <div class="lead">
+    <h2 id="yelp-title">{heading}</h2>
+    <p><strong>Yelp’s hyperlocal</strong> search ads attract a steady stream of consumers that are searching for a business like yours to spend money with.</p>
+  </div>
+  <div class="showcase">
+    <div class="copy">
+      <h3>{heading}</h3>
+      <h4>Resources</h4>
+      <p>Each Yelp Advertising Partner has a dedicated team of Yelp professionals on hand to maximize your Yelp returns.</p>
+      <h4>Results</h4>
+      <p>Powerful campaign management and profile optimization features are provided for all of our Yelp Advertising Partners, and SWIFT Ad Solutions is fully equipped to help all of our clients reach their goals and drive the leads that matter most.</p>
+    </div>
+    <img src="/media/yelp-tablet.png" width="792" height="497" loading="lazy" alt="Yelp search results on a tablet" />
+  </div>
+  <div class="stats">
+    <p><strong>90%</strong> <span>of people on Yelp compare businesses before deciding which one to visit, contact, hire or buy from.</span></p>
+    <p><strong>80+</strong> <span>million people visit Yelp every month</span></p>
+    <a href="#contact">GET STARTED</a>
+  </div>
+</section>
+
+<style>
+  .yelp { margin-top: 6.25rem; }
+  .lead { padding: 0 2.5625rem 3.625rem; }
+  .lead h2 { font-size: clamp(2.375rem, 4vw, 3.125rem); line-height: 1; max-width: 59.3125rem; font-weight: 800; }
+  .lead p { line-height: 1.65; max-width: 38.625rem; margin-top: .375rem; }
+  .showcase {
+    background: url('/media/Yelp.jpg') left top / cover no-repeat;
+    display: grid;
+    grid-template-columns: 51.5% 48.5%;
+    min-height: 42.4375rem;
+    align-items: end;
+  }
+  .copy {
+    padding: 11.75rem 2rem 5.9375rem 5.625rem;
+    align-self: start;
+    font-weight: 500;
+  }
+  .copy h3 { max-width: 32.5rem; font-size: 1.875rem; line-height: 1.1667; margin-bottom: 3.75rem; }
+  .copy h4 { font-size: 1.25rem; text-transform: uppercase; line-height: 1; margin-bottom: .8125rem; }
+  .copy p { max-width: 23.375rem; }
+  .copy p:last-child { max-width: 22.125rem; }
+  .copy p + h4 { margin-top: 2.1875rem; }
+  .showcase img { width: min(100%, 49.5rem); justify-self: end; }
+  .stats {
+    background: var(--purple);
+    color: white;
+    display: grid;
+    grid-template-columns: 46.25% 25.75% 24.5%;
+    align-items: center;
+    padding: 2.1875rem 10.6% 2.1875rem 7.4%;
+    min-height: 9.875rem;
+    font-weight: 700;
+    font-size: clamp(1rem, 1.39vw, 1.25rem);
+    line-height: 1.1;
+    gap: 1.75%;
+  }
+  .stats p { display: flex; align-items: center; gap: 1.25rem; }
+  .stats strong { font-size: 3.4375rem; line-height: 1.3; }
+  .stats span { max-width: 16rem; }
+  .stats p:nth-child(2) span { max-width: 9.625rem; line-height: 1.3; }
+  .stats a {
+    display: grid;
+    place-items: center;
+    min-height: 2.9375rem;
+    border: 1px solid;
+    font-size: .6875rem;
+    font-weight: 900;
+    letter-spacing: .25rem;
+    transition: background .2s, color .2s;
+  }
+  .stats a:hover { color: var(--purple); background: white; }
+  .stats a:focus-visible { outline-color: white; }
+  @media (min-width: 1920px) {
+    .lead h2 { line-height: 1.1; }
+    .lead p { margin-top: .6875rem; }
+    .copy { padding: 13.5rem 1.25rem 5rem 8.875rem; }
+    .copy h3 { font-size: 1.875rem; line-height: 1; margin-bottom: 4.875rem; max-width: 33.5625rem; }
+    .copy p { max-width: 32.9375rem; }
+    .copy p:last-child { max-width: 29.75rem; }
+    .copy p + h4 { margin-top: 3.375rem; }
+    .stats { grid-template-columns: 33% auto 15.0625rem; padding-inline: 6rem 9.25rem; min-height: 11.8125rem; }
+    .stats span { max-width: 17.625rem; line-height: 1.15; }
+    .stats p { gap: 2.125rem; }
+  }
+  @media (max-width: 1300px) {
+    .stats { padding-inline: 4%; }
+    .stats strong { font-size: clamp(2.5rem, 4.4vw, 3.4375rem); }
+    .stats p { gap: 1rem; }
+    .copy { padding-left: 7vw; padding-right: 1.875rem; }
+  }
+  @media (max-width: 1025px) {
+    .lead h2 { font-size: 1.6875rem; line-height: 1.35; }
+    .showcase { grid-template-columns: 53% 47%; min-height: 35rem; }
+    .copy { padding: 5.25rem 1.25rem 3.25rem 3rem; }
+    .copy h3 { font-size: 1.4375rem; margin-bottom: 2.875rem; }
+    .stats { grid-template-columns: 1.3fr 1fr; gap: 1.625rem; }
+    .stats a { grid-column: span 2; width: 15rem; margin: auto; }
+  }
+  @media (max-width: 767px) {
+    .lead { padding: 0 .875rem 2.8125rem; }
+    .lead h2 { font-size: 1.5625rem; line-height: 1.2; max-width: 87%; }
+    .lead p { font-size: .9375rem; line-height: 1.6; }
+    .showcase { display: block; background-size: auto max(100%, 42.4375rem); }
+    .copy { padding: 4.5rem 1.25rem 1rem; max-width: 33rem; font-size: 1.125rem; line-height: 1.1111; }
+    .copy h3 { margin-bottom: 3.75rem; line-height: 1.26; }
+    .copy p, .copy p:last-child { max-width: none; }
+    .showcase img { width: min(100%, 29.5rem); margin-left: auto; }
+    .stats { display: flex; flex-direction: column; gap: 2.75rem; padding: 2.5rem .75rem; font-size: 1.0625rem; text-align: center; min-height: 29.6875rem; }
+    .stats p { display: grid; justify-items: center; gap: .625rem; }
+    .stats strong { font-size: 3.4375rem; }
+    .stats span, .stats p:nth-child(2) span { max-width: 21.875rem; line-height: 1.295; }
+    .stats a { width: min(100%, 22.4375rem); margin: auto auto 0; }
+  }
+</style>

@@ -1,0 +1,25 @@
+---
+const networks = [
+  ['instagram', 'Instagram'],
+  ['facebook', 'Facebook'],
+  ['youtube', 'YouTube'],
+  ['yelp-icon', 'Yelp'],
+];
+---
+<div class="socials">
+  <span>follow us</span>
+  <div class="icons">
+    {networks.map(([icon, label]) => (
+      <img src={`/media/${icon}.svg`} width="34" height="34" alt={label} />
+    ))}
+  </div>
+</div>
+<style>
+  .socials { display: flex; flex-direction: var(--social-direction, column); gap: 1.1rem; }
+  span { font-size: var(--social-label, 1.5625rem); font-weight: 700; }
+  .icons { display: flex; gap: var(--social-gap, 1rem); margin-inline-start: -.5rem; }
+  img { width: var(--social-size, 3.25rem); aspect-ratio: 1; }
+  @media (max-width: 767px) {
+    .socials { --social-label: 1.25rem; --social-gap: .2rem; --social-size: 2.7rem; }
+  }
+</style>

@@ -1,0 +1,135 @@
+---
+const brands = [
+  { name: 'Yelp', logo: 'yelp', desktop: 'yelp-png.png' },
+  { name: 'Google', logo: 'google' },
+  { name: 'Meta', logo: 'meta', desktop: 'meta.png' },
+  { name: 'Better Business Bureau', logo: 'bbb', desktop: 'bbb.png' },
+  { name: 'Houzz', logo: 'houzz' },
+  { name: 'Thumbtack', logo: 'Thumbtack-1' },
+];
+---
+<section id="partners" class="partners frame" aria-labelledby="partners-title">
+  <h2 id="partners-title">We´re partnered with industry leaders for you</h2>
+  <div class="carousel">
+    <ul class="logos">
+      {brands.map(({name, logo, desktop}, i) => (
+        <li class:list={[logo, { active: i === 0 }]}>
+          <picture>
+            {desktop && <source media="(min-width: 1026px) and (max-width: 1920px)" srcset={`/media/${desktop}`} />}
+            <img loading="lazy" src={`/media/${logo}.svg`} alt={name} />
+          </picture>
+        </li>
+      ))}
+    </ul>
+    <div class="dots">
+      {brands.map(({name}, i) => (
+        <button aria-label={`Show ${name}`} aria-pressed={i === 0 ? 'true' : 'false'}></button>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script>
+  const carousel = document.querySelector<HTMLElement>('.carousel')!;
+  const slides = carousel.querySelectorAll('li');
+  const buttons = carousel.querySelectorAll('button');
+  const compact = matchMedia('(max-width: 1025px)');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let current = 0;
+  let timer: number | undefined;
+  let visible = false;
+  let paused = false;
+  let touchStart: Touch | undefined;
+
+  function show(index: number) {
+    current = (index + slides.length) % slides.length;
+    slides.forEach((slide, i) => {
+      slide.classList.toggle('active', i === current);
+      slide.setAttribute('aria-hidden', String(compact.matches && i !== current));
+      buttons[i].setAttribute('aria-pressed', String(i === current));
+    });
+  }
+  function autoPlay() {
+    window.clearInterval(timer);
+    if (compact.matches && visible && !paused && !document.hidden && !reduceMotion.matches) {
+      timer = window.setInterval(() => show(current + 1), 5000);
+    }
+  }
+  function select(index: number) {
+    paused = true;
+    autoPlay();
+    show(index);
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => select(i)));
+  carousel.addEventListener('focusin', () => { paused = true; autoPlay(); });
+  carousel.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'mouse') window.clearInterval(timer);
+  });
+  carousel.addEventListener('pointerleave', autoPlay);
+  carousel.addEventListener('touchstart', (event) => {
+    touchStart = event.touches.length === 1 ? event.touches[0] : undefined;
+  }, { passive: true });
+  carousel.addEventListener('touchend', (event) => {
+    const start = touchStart;
+    touchStart = undefined;
+    if (!start || event.touches.length) return;
+    const end = event.changedTouches[0];
+    const diff = start.clientX - end.clientX;
+    if (Math.abs(diff) > Math.max(45, Math.abs(start.clientY - end.clientY))) {
+      select(current + Math.sign(diff));
+    }
+  });
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    autoPlay();
+  }).observe(carousel);
+  compact.addEventListener('change', () => { show(current); autoPlay(); });
+  reduceMotion.addEventListener('change', autoPlay);
+  document.addEventListener('visibilitychange', autoPlay);
+  show(0);
+</script>
+
+<style>
+  .partners { margin-top: 6.875rem; }
+  h2 { font-weight: 800; font-size: 1.875rem; line-height: 1; margin-left: 2.5625rem; }
+  .logos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.25rem; margin: 3.75rem -.3125rem 0; }
+  li { display: grid; place-items: center; height: 8.25rem; padding: .625rem; border: 1px solid #cccccccd; }
+  picture { display: grid; place-items: center; width: 100%; }
+  img { object-fit: contain; }
+  .yelp img { width: 9.375rem; }
+  .google img { width: 6.4375rem; }
+  .meta img { width: 7.4375rem; }
+  .bbb img { width: 9.0625rem; }
+  .Thumbtack-1 img { width: 13.75rem; }
+  .houzz, .dots { display: none; }
+  @media (min-width: 1601px) {
+    .yelp img { width: 7.8125rem; }
+    .meta img { width: 10.125rem; }
+    .bbb img { width: 10.625rem; }
+  }
+  @media (max-width: 1025px) {
+    h2 { font-size: 1.5625rem; line-height: 1.2; }
+    .carousel { display: grid; align-content: center; min-height: 17rem; touch-action: pan-y pinch-zoom; }
+    .logos { grid-template-columns: 1fr; margin: 0; overflow: clip; }
+    li, .houzz {
+      display: grid;
+      grid-area: 1 / 1;
+      border: 0;
+      height: 7rem;
+      opacity: 0;
+      transform: translateX(.5rem);
+      transition: opacity .5s, transform .5s;
+    }
+    li.active { opacity: 1; transform: none; }
+    .carousel img { width: auto; max-width: min(100%, 13.5rem); max-height: 5.5rem; }
+    .dots { display: flex; justify-content: center; }
+    button { width: 1.625rem; height: 2.75rem; display: grid; place-items: center; }
+    button::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: #ccc; }
+    button[aria-pressed="true"]::before { background: var(--purple); }
+  }
+  @media (max-width: 767px) {
+    .partners { margin-top: 7.5rem; padding: 0 .75rem; }
+    h2 { margin: auto; text-align: center; max-width: 24rem; }
+    .carousel { min-height: 18.4375rem; }
+  }
+</style>

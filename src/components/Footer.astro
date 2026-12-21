@@ -1,0 +1,48 @@
+---
+import Socials from './Socials.astro';
+---
+<footer>
+  <div class="inner">
+    <div class="row">
+      <a class="home" href="#home" aria-label="Swift home">
+        <img src="/media/swift.svg" alt="Swift" width="472" height="127" />
+      </a>
+      <div class="extra">
+        <a class="email" href="mailto:info@swiftadsolutions.com"><img src="/media/mail.svg" alt="" width="21" height="16" />info@swiftadsolutions.com</a>
+        <Socials />
+      </div>
+    </div>
+    <div class="legal">
+      <p>Copyright ©&nbsp; Swift Ad Solutions</p>
+      <p>Privacy Policy | Terms and Conditions</p>
+      <p>We offer robust campaign management tools and profile optimization features to all our Yelp Advertising Partners. SWIFT Ad Solutions is fully prepared to assist each of our clients in achieving their objectives and generating the most valuable leads.</p>
+    </div>
+  </div>
+</footer>
+<style>
+  footer { background: black; color: white; }
+  .inner {
+    margin-inline: auto;
+    width: min(90%, 108rem);
+    min-height: 23.8125rem;
+    padding: 5.3125rem 0 4.5rem;
+  }
+  .home { display: block; width: 7.25rem; }
+  .home img { width: 100%; }
+  .legal { margin-top: 2.25rem; font-size: .6875rem; line-height: 1.7273; font-weight: 600; color: #bcbcbc; width: 35%; }
+  .legal p:last-child { margin-top: 1.875rem; font-size: .625rem; line-height: 1.3; }
+  .extra { display: none; }
+  @media (max-width: 1280px) {
+    .inner { min-height: 20.4375rem; width: calc(100% - 2.5rem); padding: 3.75rem 0 2.5rem; }
+    .row { display: flex; align-items: center; justify-content: space-between; }
+    .extra { display: flex; align-items: center; gap: 3vw; font-weight: 600; --social-size: 1.5rem; --social-gap: .375rem; --social-label: 1rem; --social-direction: row; }
+    .email { display: flex; align-items: center; gap: .75rem; border-right: 1px solid; padding-right: 5vw; line-height: 3rem; }
+    .legal { font-size: .875rem; line-height: 2.07; margin-top: 3.875rem; }
+  }
+  @media (max-width: 767px) {
+    .inner { padding: 4.8125rem 0 2.1875rem; }
+    .extra { display: none; }
+    .home { width: 5.3125rem; }
+    .legal { width: 100%; max-width: 27.5rem; margin-top: 3.5rem; }
+  }
+</style>

@@ -1,0 +1,149 @@
+<section class="contact frame" aria-labelledby="contact-heading">
+  <div class="card" id="contact">
+    <div id="form">
+      <img src="/media/plane.svg" alt="" width="73" height="73" loading="lazy" />
+      <h2 id="contact-heading">Have an idea?<br />Let's bring it to life.</h2>
+      <p>We're eager to engage with you. Whether you seek advice, a different perspective, or simply want to discuss topics with our subject matter experts, we're passionate about our work and ready to collaborate on ideas anytime.</p>
+      <form action="/api/contact" method="post">
+        <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hp-field" aria-hidden="true" />
+        <input type="hidden" name="interest" value="Discovery Call" />
+        <input type="hidden" name="ai_summary" value="" />
+        <input aria-label="First and Last Name" name="name" autocomplete="name" required maxlength="120" placeholder="First and Last Name" />
+        <input aria-label="Email Address" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="Email Address" />
+        <input aria-label="Phone Number" name="phone" type="tel" autocomplete="tel" required maxlength="40" pattern="[0-9+\(\). \-]{6,40}" placeholder="Phone Number" />
+        <input aria-label="Your Company" name="company" autocomplete="organization" required maxlength="160" placeholder="Your Company" />
+        <textarea aria-label="Write Your Message" name="message" required rows="3" maxlength="4000" placeholder="Write Your Message"></textarea>
+        <button type="submit">Submit</button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+  </div>
+</section>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#form form')!;
+  const submit = form.querySelector('button')!;
+  const status = form.querySelector('output')!;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    status.textContent = '';
+    submit.textContent = 'Submitting…';
+    try {
+      const data = new URLSearchParams();
+      new FormData(form).forEach((value, key) => data.set(key, String(value)));
+      const params = new URLSearchParams(window.location.search);
+      data.set('url', window.location.href);
+      data.set('title', document.title.trim());
+      for (const utm of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+        const val = params.get(utm);
+        if (val) data.set(utm, val);
+      }
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: data,
+      });
+      const result = await response.json();
+      if (response.status >= 500) throw new Error('Storage unavailable');
+      if (response.ok && result.ok) {
+        form.reset();
+        status.textContent = 'Thank you! We’ve received your message.';
+      } else {
+        status.textContent = result.message || 'Please check your details and try again.';
+      }
+    } catch {
+      status.textContent = 'We couldn’t save your message. Please try again.';
+    } finally {
+      submit.textContent = 'Submit';
+      submit.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .contact { position: relative; padding-top: 31.375rem; isolation: isolate; }
+  .contact::before {
+    position: absolute;
+    z-index: -1;
+    content: "";
+    inset: 0 0 auto;
+    height: 46.3125rem;
+    background: url('/media/Contact.jpg') center bottom / cover no-repeat;
+  }
+  .card {
+    background: white;
+    width: min(72.64%, 60.75rem);
+    margin: auto;
+    padding: 2.4375rem 4.6875rem 3.5625rem;
+  }
+  img { width: 3.125rem; }
+  h2 { margin-top: 2.0625rem; font-size: 3.125rem; line-height: .9; }
+  p { margin: 1.5625rem 0 1.25rem; font-weight: 500; line-height: 1.3; max-width: 28.625rem; }
+  form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.125rem .9375rem;
+  }
+  .hp-field {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  input, textarea {
+    width: 100%;
+    min-width: 0;
+    appearance: none;
+    padding: 0 0 .6875rem;
+    background: white;
+    border: 0;
+    border-bottom: 1px solid;
+    line-height: 1.2;
+    height: 2.875rem;
+    box-shadow: 0 1px 2px #0000000d;
+  }
+  input:focus, textarea:focus { border-color: var(--purple); }
+  input::placeholder, textarea::placeholder { color: black; opacity: 1; }
+  textarea { grid-column: 1 / -1; height: 6.1875rem; resize: vertical; }
+  button {
+    grid-column: 1 / -1;
+    width: min(13.1875rem, 100%);
+    border: 1px solid currentColor;
+    padding: .5rem 1.25rem;
+    font: 500 1rem/1.5 var(--system);
+    color: var(--purple);
+    transition: color .2s, background .2s;
+  }
+  button:hover { background: var(--purple); color: white; }
+  button:disabled { cursor: progress; opacity: .7; }
+  output { grid-column: 1 / -1; font-weight: 600; color: var(--purple); }
+  output:empty { display: none; }
+  @media (min-width: 1920px) {
+    .contact { padding: 25.9375rem 0 2.4375rem; }
+    .card { padding: 6.9375rem 5.375rem 8.125rem; }
+    img { width: 4.5625rem; }
+    h2 { line-height: .96; }
+    p { max-width: 36.625rem; letter-spacing: .125rem; }
+    input, textarea { border-width: 0 0 2px; }
+    textarea { height: 6.5625rem; }
+    button { margin-top: 3.1875rem; }
+  }
+  @media (max-width: 1120px) {
+    .contact { padding-top: 26rem; }
+    .contact::before { height: 40rem; background-position: 78% center; }
+    .card { width: min(90%, 42rem); padding: 2.5rem 6% 3.5rem; }
+    h2 { font-size: clamp(2.5rem, 5vw, 3.125rem); }
+  }
+  @media (max-width: 767px) {
+    .contact { padding-top: 13.3125rem; }
+    .contact::before { height: 28.4375rem; background-position: right center; }
+    .card { width: min(100% - 2.5rem, 33rem); padding: 1.875rem clamp(1rem, 7.7vw, 1.875rem) 3rem; }
+    h2 { margin-top: 1.8125rem; font-size: clamp(1.625rem, 7.7vw, 1.875rem); line-height: 1; }
+    p { margin-top: 1.375rem; }
+    form { grid-template-columns: 1fr; }
+  }
+</style>
