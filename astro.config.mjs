@@ -10,6 +10,7 @@ export default defineConfig({
       { hostname: '127.0.0.1', protocol: 'http' },
       { hostname: 'localhost', protocol: 'http' },
       { hostname: 'swiftadsolutions.com', protocol: 'https' },
+      { hostname: 'swift.gdtwo.com', protocol: 'https' },
       { hostname: '**.pages.dev', protocol: 'https' },
       { hostname: '**.workers.dev', protocol: 'https' },
     ],
