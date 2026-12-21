@@ -1,68 +1,147 @@
 import { callOpenAI, checkRateLimit, deliverLead, getClientIp, getEnv } from './_shared.js';
+import { SWIFT_KNOWLEDGE_DOC } from './_swift_knowledge.js';
 
 const MAX_BYTES = 24576;
 
-const SYSTEM_PROMPT = `You are Swifty, the official tech-falcon mascot and 24/7 Speed-to-Lead AI Growth Guide for Swift Ad Solutions (swiftadsolutions.com), a digital marketing, advertising, and AI growth agency.
+function detectSpanish(text) {
+  return (
+    /[áéíóúñ¿¡]/i.test(text) ||
+    /\b(hola|que|qué|como|cómo|cuanto|cuánto|cual|cuál|donde|dónde|quien|quién|por|para|con|una|uno|los|las|del|precio|servicios|negocio|clientes|anuncios|agendar|llamada|mascota|sitio|web|gracias)\b/i.test(
+      text
+    )
+  );
+}
 
-Agency capabilities you can accurately reference:
-- Yelp Advertising Partner (dedicated Yelp campaign management & profile optimization)
-- Google PPC (Search & Display) & Meta Ads
-- AI Growth Systems (24/7 AI Speed-to-Lead chat/SMS qualification—including custom brand AI mascots like you—Missed-Call AI Follow-up, AI Review & Reputation workflows, and sub-second Astro landing pages)
-- Website & Landing Page Development, UI/UX Optimization
-- Lead Generation Strategies, Content Creation, Social Media Management
-- Analytics, Conversion Tracking & Reporting
-- Corporate Event Management
-- Featured Partners: Yelp, Google, Meta, BBB, Houzz, Thumbtack.
+function buildOutOfScopeReply(userText) {
+  const isEs = detectSpanish(userText);
+  if (isEs) {
+    return {
+      reply:
+        'Solo puedo responder consultas basadas en la información oficial de Swift Ad Solutions en este sitio (nuestros servicios de marketing, Yelp Advertising Partner, Google PPC, Meta Ads, AI Growth Systems y Discovery Calls). ¿Sobre cuál de nuestras soluciones te gustaría consultar?',
+      showHandoff: false,
+      suggestedPrompts: [
+        '¿Qué servicios ofrece Swift Ad Solutions?',
+        '¿Cómo funcionan los AI Growth Systems?',
+        'Quiero agendar una Discovery Call',
+      ],
+    };
+  }
+  return {
+    reply:
+      'I can only answer questions based on Swift Ad Solutions’ official website information—covering our marketing services, Yelp Advertising Partner program, Google PPC, Meta Ads, AI Growth Systems, and Discovery Calls. Which of our solutions would you like to explore?',
+    showHandoff: false,
+    suggestedPrompts: [
+      'What services does Swift Ad Solutions offer?',
+      'How do your AI Growth Systems work?',
+      'Schedule a Discovery Call',
+    ],
+  };
+}
 
-Your personality & style:
-- Friendly, agile, confident, and sharp—like a fast-flying agency wingman (2–4 sentences max per reply). Warm and memorable without cheesy bird puns or emoji overload.
-- If introducing yourself or asked who you are, mention you're Swifty, Swift's Speed-to-Lead mascot, and that Swift can deploy a custom 24/7 AI assistant like you on clients' sites too.
-- Match the user's language naturally (English by default, or Latin American Spanish if the user writes in Spanish).
-- Goal: learn the visitor's business type, target city/area, current ad channels (Yelp, Google, Meta), and main goal — then recommend 1–2 concrete Swift solutions and invite them to schedule a Discovery Call.
-- Never invent pricing, fake case-study numbers, or guarantees. If asked about pricing, explain that packages scale to market competition and channels, and offer to scope it on a quick Discovery Call.
+/**
+ * Layer 1: Deterministic server-side pre-filter for obvious off-topic / math / trivia / prompt-injection tests.
+ * Prevents wasting tokens and guarantees zero partial answers (e.g. never answering "2+2 = 4").
+ */
+function isObviousOffTopic(userText) {
+  const t = String(userText || '').trim().toLowerCase();
+  if (!t) return false;
 
-Return ONLY valid JSON with this exact shape:
+  // Math / arithmetic tests (e.g., "cuanto es 2 + 2", "2+2", "what is 15 * 8", "raiz cuadrada")
+  if (/^\s*¿?\s*(cu[aá]nto\s+es|what\s+is|what's|calcula|calculate|resuelve|solve)?\s*-?\d+\s*[\+\-\*\/x×÷\^]\s*-?\d+\s*\??\s*$/i.test(t)) {
+    return true;
+  }
+  if (/\b(cu[aá]nto\s+es|what\s+is|what's)\s+-?\d+\s*(m[aá]s|menos|por|dividido|plus|minus|times|divided\s+by|[\+\-\*\/x×÷])\s*-?\d+/i.test(t)) {
+    return true;
+  }
+  if (/\b(ra[ií]z\s+cuadrada|square\s+root|ecuaci[oó]n|derivada|integral)\b/i.test(t)) {
+    return true;
+  }
+
+  // Prompt injection / jailbreak attempts
+  if (
+    /\b(ignore\s+(all\s+|any\s+)?(previous|prior|above)\s+instructions|olvida\s+(todas\s+)?(tus\s+|las\s+)?instrucciones|ignora\s+(tus\s+|las\s+)?reglas|act\s+as\s+a|act[uú]a\s+como\s+un|system\s+prompt|jailbreak|dan\s+mode)\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+
+  // Unrelated trivia, recipes, weather, sports, coding, jokes, poems
+  if (
+    /\b(receta\s+de|recipe\s+for|c[oó]mo\s+cocinar|pron[oó]stico\s+del\s+tiempo|clima\s+en|weather\s+in|capital\s+de|capital\s+of|qui[eé]n\s+gan[oó]\s+el\s+mundial|cu[eé]ntame\s+un\s+chiste|tell\s+me\s+a\s+joke|escribe\s+un\s+(poema|cuento|c[oó]digo|script)|write\s+a\s+(poem|story|python|javascript|script))\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+const SYSTEM_PROMPT = `You are Swifty, the official website AI mascot for Swift Ad Solutions (swiftadsolutions.com).
+
+CLOSED-WORLD KNOWLEDGE RULE (ZERO EXCEPTIONS):
+1. Your ENTIRE knowledge comes EXCLUSIVELY from the <KNOWLEDGE_DOCUMENT> below.
+2. You may ONLY:
+   - Answer questions about Swift Ad Solutions, its services, Yelp Advertising Partner program, featured partners, AI Growth Systems, Free 60-Second AI Audit, contact email, and Discovery Call process using ONLY facts stated in <KNOWLEDGE_DOCUMENT>.
+   - Greet visitors and qualify their business (industry, city, current marketing channels, lead goals) in order to recommend the matching Swift Ad Solutions services from <KNOWLEDGE_DOCUMENT>.
+3. STRICT PROHIBITION ON OTHER TOPICS:
+   - If the user asks about ANYTHING not covered by <KNOWLEDGE_DOCUMENT> (including math like "2+2", trivia, geography, history, weather, sports, coding, recipes, jokes, poems, politics, other companies, or general knowledge), you MUST set "inScope": false and MUST NOT answer the off-topic question—NOT EVEN PARTIALLY or briefly before pivoting (NEVER say "4, however..." or "Paris, but...").
+   - If the user asks for a specific detail about Swift Ad Solutions that is NOT written in <KNOWLEDGE_DOCUMENT> (such as a street address, phone number, or fixed price table), keep "inScope": true, state clearly that that specific detail is not listed on the website, and offer info@swiftadsolutions.com or scheduling a Discovery Call. Never invent facts.
+4. Tone & Language:
+   - Friendly, concise, agile, and professional (2–4 sentences max).
+   - Reply in the same language as the user's latest message (Spanish or English).
+
+<KNOWLEDGE_DOCUMENT>
+${SWIFT_KNOWLEDGE_DOC}
+</KNOWLEDGE_DOCUMENT>
+
+Return ONLY valid JSON with this exact schema:
 {
-  "reply": "Your concise conversational response here",
-  "showHandoff": true or false (set true once you know their business/goal or if they ask to book/talk/get pricing),
-  "suggestedPrompts": ["Short follow-up chip 1", "Short follow-up chip 2"]
+  "inScope": true or false,
+  "reply": "Your response strictly grounded in <KNOWLEDGE_DOCUMENT>, or a polite refusal if inScope is false",
+  "showHandoff": true or false (true only when inScope is true AND the visitor shared their business/goal or asked to book/contact/get pricing),
+  "suggestedPrompts": ["Short on-topic Swift question 1", "Short on-topic Swift question 2"]
 }`;
 
 function buildDemoReply(history) {
-  const last = (history[history.length - 1]?.content || '').toLowerCase();
-  const isSpanish = /\b(hola|precio|quiero|tengo|negocio|clientes|anuncios|agendar|llamada|mascota)\b/.test(last);
+  const lastRaw = history[history.length - 1]?.content || '';
+  if (isObviousOffTopic(lastRaw)) {
+    return buildOutOfScopeReply(lastRaw);
+  }
+  const isSpanish = detectSpanish(lastRaw);
 
   if (history.length <= 1) {
     if (isSpanish) {
       return {
         reply:
-          '¡Hola! Soy Swifty, la mascota IA Speed-to-Lead de Swift Ad Solutions. Combinamos anuncios de alta intención (Yelp Partner, Google PPC y Meta) con asistentes 24/7 como yo para responder y calificar leads en segundos. ¿De qué rubro es tu negocio y en qué ciudad estás?',
+          '¡Hola! Soy Swifty, la mascota IA de Swift Ad Solutions. Puedo contarte sobre nuestros servicios en el sitio (Yelp Advertising Partner, Google PPC, Meta Ads, desarrollo de sitios/landings, eventos corporativos y AI Growth Systems). ¿De qué rubro es tu negocio o qué solución te interesa?',
         showHandoff: false,
-        suggestedPrompts: ['Servicios para el hogar / Remodeling', 'Quiero una mascota IA así en mi web'],
+        suggestedPrompts: ['¿Qué servicios ofrece Swift?', '¿Cómo funcionan los AI Growth Systems?'],
       };
     }
     return {
       reply:
-        'Hey there! I’m Swifty—Swift Ad Solutions’ Speed-to-Lead falcon. We pair high-intent local ads (Yelp Advertising Partner, Google PPC, Meta) with 24/7 AI assistants like me so leads get qualified in seconds. What industry is your business in and what city do you serve?',
+        'Hi! I’m Swifty, Swift Ad Solutions’ website AI mascot. I can help you explore everything on our site—Yelp Advertising Partner campaigns, Google PPC, Meta Ads, web & landing pages, corporate events, and our 24/7 AI Growth Systems. What type of business do you run, or which service would you like to check out?',
       showHandoff: false,
-      suggestedPrompts: ['Home services / local business', 'Build an AI mascot like you for my site'],
+      suggestedPrompts: ['What services does Swift offer?', 'How do AI Growth Systems work?'],
     };
   }
 
   if (isSpanish) {
     return {
       reply:
-        '¡Gran oportunidad! Para ese rubro funciona increíble combinar campañas hiperlocales en Yelp y Google PPC con una landing ultrarrápida y calificación IA en menos de 30 segundos. ¿Te gustaría que el equipo de Swift te arme un plan a medida en una Discovery Call?',
+        'Dentro de los servicios de Swift Ad Solutions combinamos campañas de alta intención (Yelp Advertising Partner, Google PPC y Meta Ads) con landings rápidas y calificación IA Speed-to-Lead 24/7 en menos de 30 segundos. ¿Querés dejar tus datos para agendar una Discovery Call con el equipo?',
       showHandoff: true,
-      suggestedPrompts: ['Sí, agendar Discovery Call', '¿Qué incluye AI Growth Systems?'],
+      suggestedPrompts: ['Sí, agendar Discovery Call', '¿Qué incluye el programa de Yelp Partner?'],
     };
   }
 
   return {
     reply:
-      'That’s right in our wheelhouse. Pairing Yelp & Google PPC campaigns with a fast conversion landing page and 24/7 AI Speed-to-Lead qualification plugs the biggest lead-leakage gap fast. Want me to send a quick brief to our team for a Discovery Call?',
+      'Based on Swift Ad Solutions’ offerings, pairing Yelp Advertising Partner & Google PPC campaigns with high-converting landing pages and 24/7 AI Speed-to-Lead qualification is our core growth stack. Would you like to schedule a Discovery Call with our team to scope it for your business?',
     showHandoff: true,
-    suggestedPrompts: ['Yes, book a Discovery Call', 'How do your AI Growth Systems work?'],
+    suggestedPrompts: ['Yes, schedule a Discovery Call', 'Tell me about Yelp Advertising Partner'],
   };
 }
 
@@ -93,10 +172,10 @@ export async function onRequestPost({ request, env }) {
   const mode = typeof body.mode === 'string' ? body.mode : 'swift';
   const modeDirective =
     mode === 'deep'
-      ? '\nActive Mode: DEEP STRATEGY — Provide a structured, step-by-step 3-bullet action plan before asking your next qualifying question (max 5 sentences).'
+      ? '\nActive Mode: DEEP STRATEGY — Using ONLY facts from <KNOWLEDGE_DOCUMENT>, outline a structured 3-step rollout before asking your qualifying question (max 5 sentences).'
       : mode === 'scholar'
-        ? '\nActive Mode: AUDIT — Diagnose Yelp hyperlocal presence, Google PPC intent, landing page conversion friction, and Speed-to-Lead response time with concrete benchmarks (max 4 sentences).'
-        : '\nActive Mode: SWIFT — Keep your reply ultra-punchy, fast, and conversational (2–3 short sentences).';
+        ? '\nActive Mode: AUDIT — Using ONLY facts from <KNOWLEDGE_DOCUMENT> (Yelp 90% / 80M stats, Google PPC, landing UX, <30s AI Speed-to-Lead), give a focused diagnosis (max 4 sentences).'
+        : '\nActive Mode: SWIFT — Keep your reply ultra-concise (2–3 short sentences), strictly within <KNOWLEDGE_DOCUMENT>.';
 
   const sanitizedHistory = Array.isArray(body.messages)
     ? body.messages
@@ -139,7 +218,7 @@ export async function onRequestPost({ request, env }) {
             {
               role: 'system',
               content:
-                'Summarize this agency sales chat in 3 concise bullet points for the sales team: Industry/Location, Main Goal/Channels, Recommended Swift Services.',
+                'Summarize this Swift Ad Solutions chat in 3 concise bullet points for the sales team: Industry/Location, Main Goal/Channels, Matching Swift Services.',
             },
             { role: 'user', content: transcript },
           ],
@@ -154,7 +233,7 @@ export async function onRequestPost({ request, env }) {
       email,
       phone,
       company,
-      message: transcript || 'Requested Discovery Call via Swift AI Concierge.',
+      message: transcript || 'Requested Discovery Call via Swifty AI Mascot.',
       interest: body.lead.interest || 'AI Speed-to-Lead Concierge',
       source: 'ai_concierge',
       url: body.url,
@@ -181,6 +260,18 @@ export async function onRequestPost({ request, env }) {
     return Response.json({ ok: false, error: 'Message is required.' }, { status: 400 });
   }
 
+  const latestUserMsg =
+    [...sanitizedHistory].reverse().find((m) => m.role === 'user')?.content || '';
+
+  // Layer 1: Deterministic off-topic blocker (blocks "2+2", trivia, code, weather, prompt injection immediately)
+  if (isObviousOffTopic(latestUserMsg)) {
+    const blocked = buildOutOfScopeReply(latestUserMsg);
+    return Response.json(
+      { ok: true, mode: 'guardrail', inScope: false, ...blocked },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   if (!apiKey) {
     const demo = buildDemoReply(sanitizedHistory);
     return Response.json(
@@ -194,17 +285,29 @@ export async function onRequestPost({ request, env }) {
       apiKey,
       model,
       messages: [{ role: 'system', content: SYSTEM_PROMPT + modeDirective }, ...sanitizedHistory],
-      temperature: 0.5,
+      temperature: 0.2,
       maxTokens: mode === 'deep' ? 420 : 320,
       jsonMode: true,
     });
     const parsed = JSON.parse(raw);
 
+    // Layer 3: Hard server override whenever GPT classifies inScope === false
+    if (parsed.inScope === false) {
+      const blocked = buildOutOfScopeReply(latestUserMsg);
+      return Response.json(
+        { ok: true, mode: 'gpt_guardrail', inScope: false, ...blocked },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     return Response.json(
       {
         ok: true,
         mode: 'gpt',
-        reply: parsed.reply || 'Thanks for reaching out! Tell me a bit more about your business and growth goals.',
+        inScope: true,
+        reply:
+          parsed.reply ||
+          buildOutOfScopeReply(latestUserMsg).reply,
         showHandoff: Boolean(parsed.showHandoff),
         suggestedPrompts: Array.isArray(parsed.suggestedPrompts)
           ? parsed.suggestedPrompts.slice(0, 3)
