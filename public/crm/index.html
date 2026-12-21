@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -6,7 +6,7 @@
     <title>Swift Mini-CRM | Swift Ad Solutions</title>
     <link rel="icon" type="image/jpeg" href="/media/cropped-swift-512-192x192.jpg" />
     <link rel="preload" href="/fonts/league-spartan.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/crm/styles.css" />
   </head>
   <body>
     <!-- AUTH GATE -->
@@ -72,7 +72,7 @@
           <div class="topbar-actions">
             <button type="button" class="btn ghost small" id="refresh-btn">Refresh</button>
             <button type="button" class="btn primary small" id="open-copilot-top">
-              Swift AI Copilot · Voice
+              Swift AI Copilot Â· Voice
             </button>
           </div>
         </header>
@@ -131,7 +131,7 @@
           <!-- TAB: LEADS & CONTACTS -->
           <section class="tab-panel" id="tab-leads">
             <div class="toolbar">
-              <input id="filter-search" type="search" placeholder="Search name, email, phone, company, UTM…" />
+              <input id="filter-search" type="search" placeholder="Search name, email, phone, company, UTMâ€¦" />
               <select id="filter-status" aria-label="Filter by status">
                 <option value="">All Statuses</option>
                 <option value="new">New</option>
@@ -427,7 +427,7 @@
         <div class="detail-section">
           <h3>Internal Notes</h3>
           <form id="drawer-note-form" class="note-form">
-            <textarea name="body" rows="2" required placeholder="Add a call note or follow-up update…"></textarea>
+            <textarea name="body" rows="2" required placeholder="Add a call note or follow-up updateâ€¦"></textarea>
             <button type="submit" class="btn primary small">Add Note</button>
           </form>
           <div id="drawer-notes-list" class="notes-list"></div>
@@ -486,26 +486,27 @@
 
       <div id="copilot-messages" class="copilot-messages" aria-live="polite">
         <div class="c-msg assistant">
-          Hola — soy tu Copilot interno de Swift Mini-CRM. Podés escribirme o hablarme por micrófono para consultar cualquier lead, métrica, visita web o pedirme una guía paso a paso de uso.
+          Hola â€” soy tu Copilot interno de Swift Mini-CRM. PodÃ©s escribirme o hablarme por micrÃ³fono para consultar cualquier lead, mÃ©trica, visita web o pedirme una guÃ­a paso a paso de uso.
         </div>
       </div>
 
       <div id="copilot-chips" class="copilot-chips">
         <button type="button" class="c-chip">Resumen ejecutivo del CRM</button>
-        <button type="button" class="c-chip">¿Cuáles son los leads más calientes?</button>
-        <button type="button" class="c-chip">Analíticas de visitas y permanencia</button>
-        <button type="button" class="c-chip">Guía: ¿cómo conecto el webhook?</button>
+        <button type="button" class="c-chip">Â¿CuÃ¡les son los leads mÃ¡s calientes?</button>
+        <button type="button" class="c-chip">AnalÃ­ticas de visitas y permanencia</button>
+        <button type="button" class="c-chip">GuÃ­a: Â¿cÃ³mo conecto el webhook?</button>
       </div>
 
       <form id="copilot-form" class="copilot-composer">
         <button type="button" class="mic-btn" id="copilot-mic-btn" aria-label="Ask by voice" title="Ask by voice">
           Mic
         </button>
-        <input id="copilot-input" name="question" required maxlength="800" autocomplete="off" placeholder="Ask about leads, visits, or CRM guide…" />
+        <input id="copilot-input" name="question" required maxlength="800" autocomplete="off" placeholder="Ask about leads, visits, or CRM guideâ€¦" />
         <button type="submit" class="btn primary small">Ask</button>
       </form>
     </aside>
 
-    <script src="/app.js" defer></script>
+    <script src="/crm/app.js" defer></script>
   </body>
 </html>
+

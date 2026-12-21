@@ -1,3 +1,4 @@
+import { ensureDefaultTenant, recordVisit } from './_crm_db.js';
 import { checkRateLimit, getClientIp, getEnv, signWebhookHeaders } from './_shared.js';
 
 const MAX_BYTES = 8192;
@@ -34,7 +35,7 @@ export async function onRequestPost({ request, env }) {
 
   const analyticsUrl = getEnv(env, 'ANALYTICS_WEBHOOK_URL');
   const analyticsSecret = getEnv(env, 'ANALYTICS_WEBHOOK_SECRET');
-  if (!analyticsUrl) {
+  if (!analyticsUrl && !env?.DB) {
     return new Response(null, { status: 204 });
   }
 
@@ -85,17 +86,28 @@ export async function onRequestPost({ request, env }) {
     city: String(cf.city || '').slice(0, 80),
   };
 
-  try {
-    const rawBody = JSON.stringify(payload);
-    const headers = await signWebhookHeaders(analyticsSecret, rawBody);
-    await fetch(analyticsUrl, {
-      method: 'POST',
-      headers,
-      body: rawBody,
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    // Non-blocking analytics
+  if (env?.DB) {
+    try {
+      await ensureDefaultTenant(env.DB, 'swift-main');
+      await recordVisit(env.DB, 'swift-main', payload);
+    } catch {
+      // Non-blocking if D1 isn't initialized yet
+    }
+  }
+
+  if (analyticsUrl) {
+    try {
+      const rawBody = JSON.stringify(payload);
+      const headers = await signWebhookHeaders(analyticsSecret, rawBody);
+      await fetch(analyticsUrl, {
+        method: 'POST',
+        headers,
+        body: rawBody,
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      // Non-blocking analytics
+    }
   }
 
   return new Response(null, { status: 204 });

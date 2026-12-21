@@ -1,0 +1,626 @@
+/**
+ * Catch-all Cloudflare Pages Function for Swift Mini-CRM (/api/crm/*).
+ * Requires Cloudflare D1 binding named "DB".
+ *
+ * Explicit CSRF exemptions:
+ *  - POST /api/crm/auth/setup           (only if ALLOW_SETUP=1 and 0 users in D1)
+ *  - POST /api/crm/auth/login           (unauthenticated credential exchange)
+ *  - POST /api/crm/webhook/leads/*      (HMAC-SHA256 + timestamp + event-id anti-replay)
+ *  - POST /api/crm/webhook/analytics/*  (HMAC-SHA256 + timestamp + event-id anti-replay)
+ */
+
+import { askCrmCopilot, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import {
+  addLeadNote,
+  countUsers,
+  createLead,
+  createSession,
+  createTask,
+  createUser,
+  deleteLead,
+  deleteSession,
+  ensureDefaultTenant,
+  getCrmAnalytics,
+  getLead,
+  getSession,
+  getTenant,
+  getUserByUsername,
+  getWebAnalytics,
+  listLeads,
+  listTasks,
+  listWebhookEvents,
+  recordVisit,
+  registerWebhookEventAtomic,
+  rotateWebhookSecret,
+  updateLead,
+  updateTask,
+} from '../_crm_db.js';
+import {
+  buildSecurityHeaders,
+  computeWebhookSignature,
+  generateToken,
+  jsonResponse,
+  makeSessionCookie,
+  parseCookie,
+  sanitizeText,
+  SESSION_COOKIE_NAME,
+  timingSafeEqual,
+  verifyPassword,
+  verifyWebhookRequest,
+} from '../_crm_security.js';
+import { checkRateLimit, getClientIp, getEnv } from '../_shared.js';
+
+const CSV_FIELDS = [
+  'id', 'name', 'email', 'phone', 'company', 'status', 'priority', 'deal_value',
+  'interest', 'source', 'city', 'website', 'message', 'ai_summary', 'page_url',
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
+  'assigned_to', 'submission_date_time', 'created_at',
+];
+
+function csvEscape(val) {
+  const s = String(val ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+async function readJson(request, maxBytes = 128000) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > maxBytes) {
+    return { error: 'Payload too large.', status: 413 };
+  }
+  if (!raw) return { data: {} };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { error: 'Expected JSON object.', status: 400 };
+    }
+    return { data: parsed };
+  } catch {
+    return { error: 'Invalid JSON body.', status: 400 };
+  }
+}
+
+async function requireAuth(request, db, requireCsrf = false) {
+  const token = parseCookie(request, SESSION_COOKIE_NAME);
+  const session = await getSession(db, token);
+  if (!session) {
+    return { errorRes: jsonResponse(request, 401, { ok: false, error: 'Authentication required.' }) };
+  }
+  if (requireCsrf) {
+    const provided = (request.headers.get('x-csrf-token') || '').trim();
+    if (!provided || !timingSafeEqual(provided, session.csrf_token)) {
+      return { errorRes: jsonResponse(request, 403, { ok: false, error: 'Invalid or missing CSRF token.' }) };
+    }
+  }
+  return { session };
+}
+
+export async function onRequest(context) {
+  const { request, env, params } = context;
+  const method = request.method.toUpperCase();
+  const segments = Array.isArray(params.route) ? params.route : params.route ? [params.route] : [];
+  const route = segments.join('/');
+  const url = new URL(request.url);
+  const db = env?.DB;
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: buildSecurityHeaders(request) });
+  }
+
+  if (!db) {
+    return jsonResponse(request, 503, {
+      ok: false,
+      error: 'Cloudflare D1 binding "DB" is not configured yet. Bind a D1 database named DB in Cloudflare Pages Settings -> Bindings.',
+    });
+  }
+
+  try {
+    await ensureDefaultTenant(db);
+  } catch (err) {
+    return jsonResponse(request, 503, {
+      ok: false,
+      error: 'D1 tables not initialized yet. Run crm-d1-schema.sql in Cloudflare D1 Console.',
+    });
+  }
+
+  const voiceMode = getEnv(env, 'OPENAI_API_KEY') ? 'hybrid_openai' : 'browser';
+
+  // ---------- AUTH ----------
+  if (method === 'GET' && route === 'auth/me') {
+    const allowSetup = getEnv(env, 'ALLOW_SETUP') === '1';
+    const userCount = await countUsers(db);
+    const setupAllowed = allowSetup && userCount === 0;
+    const token = parseCookie(request, SESSION_COOKIE_NAME);
+    const session = await getSession(db, token);
+    if (!session) {
+      return jsonResponse(request, 200, { ok: true, authenticated: false, setupAllowed, voiceMode });
+    }
+    const tenant = await getTenant(db, session.tenant_id);
+    return jsonResponse(request, 200, {
+      ok: true,
+      authenticated: true,
+      setupAllowed: false,
+      csrfToken: session.csrf_token,
+      user: {
+        id: session.user_id,
+        username: session.username,
+        full_name: session.full_name,
+        role: session.role,
+      },
+      tenant: {
+        id: tenant?.id || session.tenant_id,
+        name: tenant?.name || 'Swift Ad Solutions',
+        domain: tenant?.domain || 'swiftadsolutions.com',
+      },
+      voiceMode,
+    });
+  }
+
+  if (method === 'POST' && route === 'auth/setup') {
+    const allowSetup = getEnv(env, 'ALLOW_SETUP') === '1';
+    const userCount = await countUsers(db);
+    if (!allowSetup || userCount > 0) {
+      return jsonResponse(request, 403, { ok: false, error: 'Setup is disabled. Set ALLOW_SETUP=1 only for initial admin creation.' });
+    }
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const tenant = await ensureDefaultTenant(db);
+    try {
+      const user = await createUser(
+        db,
+        tenant.id,
+        parsed.data.username,
+        parsed.data.password,
+        'superadmin',
+        parsed.data.full_name || 'Swift Admin'
+      );
+      const sess = await createSession(db, user.id, tenant.id);
+      return jsonResponse(
+        request,
+        201,
+        { ok: true, user, csrfToken: sess.csrf_token },
+        { 'Set-Cookie': makeSessionCookie(request, sess.token) }
+      );
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Setup failed.' });
+    }
+  }
+
+  if (method === 'POST' && route === 'auth/login') {
+    const ip = getClientIp(request);
+    const rIp = checkRateLimit(`crm-login:ip:${ip}`, 5, 15 * 60 * 1000);
+    if (!rIp.allowed) {
+      return jsonResponse(request, 429, { ok: false, error: 'Too many login attempts.' }, { 'Retry-After': String(rIp.retryAfterSec) });
+    }
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const username = sanitizeText(parsed.data.username || '', 80).toLowerCase();
+    const password = String(parsed.data.password || '');
+    if (!username || !password) {
+      return jsonResponse(request, 400, { ok: false, error: 'Username and password are required.' });
+    }
+    const rAcc = checkRateLimit(`crm-login:user:${username}`, 5, 15 * 60 * 1000);
+    if (!rAcc.allowed) {
+      return jsonResponse(request, 429, { ok: false, error: 'Account temporarily locked.' }, { 'Retry-After': String(rAcc.retryAfterSec) });
+    }
+    const user = await getUserByUsername(db, username);
+    if (!user || !(await verifyPassword(password, user.password_hash))) {
+      return jsonResponse(request, 401, { ok: false, error: 'Invalid credentials.' });
+    }
+    const sess = await createSession(db, user.id, user.tenant_id);
+    return jsonResponse(
+      request,
+      200,
+      {
+        ok: true,
+        csrfToken: sess.csrf_token,
+        user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role },
+      },
+      { 'Set-Cookie': makeSessionCookie(request, sess.token) }
+    );
+  }
+
+  if (method === 'POST' && route === 'auth/logout') {
+    const auth = await requireAuth(request, db, true);
+    if (auth.errorRes) return auth.errorRes;
+    await deleteSession(db, auth.session.token);
+    return jsonResponse(request, 200, { ok: true }, { 'Set-Cookie': makeSessionCookie(request, '', 0) });
+  }
+
+  // ---------- SIGNED SERVER-TO-SERVER WEBHOOKS ----------
+  if (method === 'POST' && segments[0] === 'webhook' && segments[1] === 'leads' && segments[2]) {
+    const ip = getClientIp(request);
+    const rIp = checkRateLimit(`crm-wh-leads:${ip}`, 30, 60 * 1000);
+    if (!rIp.allowed) return jsonResponse(request, 429, { ok: false, error: 'Rate limit exceeded.' });
+
+    const tenant = await getTenant(db, segments[2]);
+    if (!tenant) return jsonResponse(request, 401, { ok: false, error: 'Unauthorized webhook target.' });
+
+    const rawBody = await request.text();
+    const check = await verifyWebhookRequest(
+      tenant.webhook_secret,
+      request.headers.get('x-swift-timestamp'),
+      request.headers.get('x-swift-event-id'),
+      request.headers.get('x-swift-signature'),
+      rawBody
+    );
+    if (!check.ok) return jsonResponse(request, 401, { ok: false, error: check.reason });
+
+    let payload;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid JSON.' });
+    }
+
+    const isNew = await registerWebhookEventAtomic(
+      db,
+      tenant.id,
+      request.headers.get('x-swift-event-id'),
+      'leads',
+      ip,
+      payload.name || payload.email || 'lead'
+    );
+    if (!isNew) return jsonResponse(request, 409, { ok: false, error: 'Duplicate event (replay rejected).' });
+
+    const lead = await createLead(db, tenant.id, payload);
+    return jsonResponse(request, 200, { ok: true, lead_id: lead.id });
+  }
+
+  if (method === 'POST' && segments[0] === 'webhook' && segments[1] === 'analytics' && segments[2]) {
+    const ip = getClientIp(request);
+    const rIp = checkRateLimit(`crm-wh-an:${ip}`, 120, 60 * 1000);
+    if (!rIp.allowed) return jsonResponse(request, 429, { ok: false, error: 'Rate limit exceeded.' });
+
+    const tenant = await getTenant(db, segments[2]);
+    if (!tenant) return jsonResponse(request, 401, { ok: false, error: 'Unauthorized analytics target.' });
+
+    const rawBody = await request.text();
+    const check = await verifyWebhookRequest(
+      tenant.analytics_secret,
+      request.headers.get('x-swift-timestamp'),
+      request.headers.get('x-swift-event-id'),
+      request.headers.get('x-swift-signature'),
+      rawBody
+    );
+    if (!check.ok) return jsonResponse(request, 401, { ok: false, error: check.reason });
+
+    let payload;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid JSON.' });
+    }
+
+    const isNew = await registerWebhookEventAtomic(
+      db,
+      tenant.id,
+      request.headers.get('x-swift-event-id'),
+      'analytics',
+      ip,
+      `${payload.event_name || 'pageview'} ${payload.page_path || '/'}`
+    );
+    if (!isNew) return jsonResponse(request, 409, { ok: false, error: 'Duplicate analytics event.' });
+
+    const visit = await recordVisit(db, tenant.id, payload);
+    return jsonResponse(request, 200, { ok: true, visit_id: visit.id });
+  }
+
+  // ---------- AUTHENTICATED CRM ROUTES ----------
+  const isMutation = !['GET', 'HEAD'].includes(method);
+  const auth = await requireAuth(request, db, isMutation);
+  if (auth.errorRes) return auth.errorRes;
+  const { session } = auth;
+  const tid = session.tenant_id;
+
+  // Leads
+  if (method === 'GET' && route === 'leads') {
+    const leads = await listLeads(db, tid, {
+      status: url.searchParams.get('status') || '',
+      source: url.searchParams.get('source') || '',
+      priority: url.searchParams.get('priority') || '',
+      search: url.searchParams.get('search') || '',
+    });
+    return jsonResponse(request, 200, { ok: true, leads });
+  }
+
+  if (method === 'POST' && route === 'leads') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    if (!String(parsed.data.name || '').trim()) {
+      return jsonResponse(request, 400, { ok: false, error: 'Lead name is required.' });
+    }
+    const lead = await createLead(db, tid, { source: 'manual', ...parsed.data });
+    return jsonResponse(request, 201, { ok: true, lead });
+  }
+
+  if (method === 'GET' && route === 'leads/export') {
+    const fmt = (url.searchParams.get('format') || 'csv').toLowerCase();
+    const leads = await listLeads(db, tid, {
+      status: url.searchParams.get('status') || '',
+      source: url.searchParams.get('source') || '',
+      priority: url.searchParams.get('priority') || '',
+      search: url.searchParams.get('search') || '',
+      limit: 1000,
+    });
+    if (fmt === 'json') {
+      return new Response(JSON.stringify({ exported_at: new Date().toISOString(), count: leads.length, leads }, null, 2), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="swift-crm-leads.json"',
+          ...buildSecurityHeaders(request),
+        },
+      });
+    }
+    const lines = [CSV_FIELDS.join(',')];
+    for (const row of leads) {
+      lines.push(CSV_FIELDS.map((f) => csvEscape(row[f])).join(','));
+    }
+    return new Response('\ufeff' + lines.join('\r\n'), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="swift-crm-leads.csv"',
+        ...buildSecurityHeaders(request),
+      },
+    });
+  }
+
+  if (segments[0] === 'leads' && segments[1] && segments.length === 2) {
+    const leadId = segments[1];
+    if (method === 'GET') {
+      const lead = await getLead(db, tid, leadId);
+      return lead
+        ? jsonResponse(request, 200, { ok: true, lead })
+        : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+    }
+    if (method === 'PATCH') {
+      const parsed = await readJson(request);
+      if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+      const updated = await updateLead(db, tid, leadId, parsed.data);
+      return updated
+        ? jsonResponse(request, 200, { ok: true, lead: updated })
+        : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+    }
+    if (method === 'DELETE') {
+      const ok = await deleteLead(db, tid, leadId);
+      return ok
+        ? jsonResponse(request, 200, { ok: true })
+        : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+    }
+  }
+
+  if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'notes') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    try {
+      const note = await addLeadNote(db, tid, segments[1], session.full_name || session.username, parsed.data.body);
+      return note
+        ? jsonResponse(request, 201, { ok: true, note })
+        : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid note.' });
+    }
+  }
+
+  // Tasks
+  if (method === 'GET' && route === 'tasks') {
+    return jsonResponse(request, 200, { ok: true, tasks: await listTasks(db, tid) });
+  }
+  if (method === 'POST' && route === 'tasks') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    try {
+      const task = await createTask(db, tid, { assignee: session.full_name || session.username, ...parsed.data });
+      return jsonResponse(request, 201, { ok: true, task });
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid task.' });
+    }
+  }
+  if (method === 'PATCH' && segments[0] === 'tasks' && segments[1]) {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const ok = await updateTask(db, tid, segments[1], parsed.data.status || 'open');
+    return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
+  }
+
+  // Analytics
+  if (method === 'GET' && route === 'analytics/crm') {
+    const days = Math.max(1, Math.min(Number(url.searchParams.get('days') || 30) || 30, 365));
+    return jsonResponse(request, 200, { ok: true, analytics: await getCrmAnalytics(db, tid, days) });
+  }
+  if (method === 'GET' && route === 'analytics/web') {
+    const days = Math.max(1, Math.min(Number(url.searchParams.get('days') || 30) || 30, 365));
+    return jsonResponse(request, 200, { ok: true, analytics: await getWebAnalytics(db, tid, days) });
+  }
+
+  // Webhooks config, rotate & test
+  if (method === 'GET' && route === 'webhooks/config') {
+    const tenant = await getTenant(db, tid);
+    const origin = url.origin;
+    const leadUrl = `${origin}/api/crm/webhook/leads/${tenant.id}`;
+    const anUrl = `${origin}/api/crm/webhook/analytics/${tenant.id}`;
+    const events = await listWebhookEvents(db, tid, 30);
+    return jsonResponse(request, 200, {
+      ok: true,
+      tenant_id: tenant.id,
+      leads_webhook_url: leadUrl,
+      leads_webhook_secret: tenant.webhook_secret,
+      analytics_webhook_url: anUrl,
+      analytics_webhook_secret: tenant.analytics_secret,
+      cloudflare_env_snippet:
+        `# Direct D1 is already active on this site!\n` +
+        `# Use these variables on ANY external landing page or client site:\n` +
+        `LEAD_WEBHOOK_URL=${leadUrl}\n` +
+        `LEAD_WEBHOOK_SECRET=${tenant.webhook_secret}\n` +
+        `ANALYTICS_WEBHOOK_URL=${anUrl}\n` +
+        `ANALYTICS_WEBHOOK_SECRET=${tenant.analytics_secret}`,
+      events,
+    });
+  }
+
+  if (method === 'POST' && route === 'webhooks/rotate') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const kind = parsed.data.kind === 'analytics' ? 'analytics' : 'leads';
+    const secret = await rotateWebhookSecret(db, tid, kind);
+    return jsonResponse(request, 200, { ok: true, kind, secret });
+  }
+
+  if (method === 'POST' && route === 'webhooks/test') {
+    const tenant = await getTenant(db, tid);
+    const eventId = `test_${generateToken(8)}`;
+    const payload = {
+      name: 'Jordan Blake (Webhook Test)',
+      email: 'jordan.blake@example.com',
+      phone: '+1 (310) 555-0192',
+      company: 'Pacific Coast Remodeling',
+      message: 'Simulated HMAC-SHA256 signed webhook test inside Cloudflare D1.',
+      interest: 'Yelp + AI Speed-to-Lead',
+      source: 'webhook',
+      deal_value: 4500,
+      utm_source: 'yelp',
+      utm_medium: 'cpc',
+      utm_campaign: 'la_home_services_q4',
+      ai_summary: 'High-intent remodeling lead requesting Yelp Advertising Partner + AI Speed-to-Lead setup.',
+    };
+    const raw = JSON.stringify(payload);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = await computeWebhookSignature(tenant.webhook_secret, ts, eventId, raw);
+    const check = await verifyWebhookRequest(tenant.webhook_secret, ts, eventId, sig, raw);
+    if (!check.ok) return jsonResponse(request, 500, { ok: false, error: 'Self-test failed.' });
+    await registerWebhookEventAtomic(db, tid, eventId, 'leads_test', getClientIp(request), payload.name);
+    const lead = await createLead(db, tid, payload);
+    return jsonResponse(request, 201, { ok: true, event_id: eventId, lead });
+  }
+
+  // Copilot & Hybrid Voice
+  if (method === 'POST' && route === 'copilot/chat') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const q = String(parsed.data.question || '').trim();
+    if (!q) return jsonResponse(request, 400, { ok: false, error: 'Question is required.' });
+    const result = await askCrmCopilot(db, env, tid, q, parsed.data.history || []);
+    return jsonResponse(request, 200, { ok: true, ...result });
+  }
+
+  if (method === 'POST' && route === 'copilot/transcribe') {
+    const audioBuf = await request.arrayBuffer();
+    if (!audioBuf.byteLength || audioBuf.byteLength > 5_000_000) {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid audio payload.' });
+    }
+    const ctype = (request.headers.get('content-type') || 'audio/webm').split(';')[0].trim();
+    const res = await transcribeAudioCloudflare(db, env, tid, audioBuf, ctype);
+    return jsonResponse(request, 200, res);
+  }
+
+  if (method === 'POST' && route === 'copilot/speak') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const mp3 = await synthesizeSpeechCloudflare(db, env, tid, parsed.data.text || '');
+    if (!mp3) return jsonResponse(request, 200, { ok: false, mode: 'browser_fallback', fallback: 'browser' });
+    return new Response(mp3, {
+      status: 200,
+      headers: {
+        'Content-Type': 'audio/mpeg',
+        'X-Swift-Voice-Mode': 'openai_tts',
+        ...buildSecurityHeaders(request),
+      },
+    });
+  }
+
+  // Demo seed
+  if (method === 'POST' && route === 'demo/seed') {
+    const samples = [
+      {
+        name: 'Elena Vance',
+        email: 'elena@vanceroofing.com',
+        phone: '+1 (818) 555-0142',
+        company: 'Vance Roofing Co.',
+        interest: 'Yelp + AI Speed-to-Lead',
+        source: 'ai_concierge',
+        status: 'qualified',
+        priority: 'hot',
+        deal_value: 5500,
+        city: 'Burbank, CA',
+        website: 'https://vanceroofing.com',
+        utm_source: 'yelp',
+        utm_medium: 'cpc',
+        utm_campaign: 'socal_roofing_partner',
+        message: 'Looking to combine Yelp Advertising Partner with 24/7 AI lead response.',
+        ai_summary: 'Qualified Burbank roofing contractor spending $4k/mo on Yelp; wants instant AI SMS/chat qualification.',
+      },
+      {
+        name: 'Marcus Chen',
+        email: 'mchen@apexkitchens.io',
+        phone: '+1 (310) 555-0188',
+        company: 'Apex Kitchen & Bath',
+        interest: 'AI Growth Audit + Discovery Call',
+        source: 'ai_audit',
+        status: 'proposal',
+        priority: 'hot',
+        deal_value: 7200,
+        city: 'Los Angeles, CA',
+        website: 'https://apexkitchens.io',
+        utm_source: 'google',
+        utm_medium: 'cpc',
+        utm_campaign: 'la_remodeling_ppc',
+        message: 'AI Audit Score 68/100. Wants landing page overhaul + Google PPC + AI concierge.',
+        ai_summary: 'High-ticket remodeling firm in LA. Audit flagged slow mobile page and zero instant lead follow-up.',
+      },
+      {
+        name: 'Sofia Morales',
+        email: 'sofia@luminaesthetics.com',
+        phone: '+1 (424) 555-0133',
+        company: 'Lumina MedSpa',
+        interest: 'Meta Ads & Lead Generation',
+        source: 'contact_form',
+        status: 'new',
+        priority: 'warm',
+        deal_value: 3800,
+        city: 'Santa Monica, CA',
+        utm_source: 'meta',
+        utm_medium: 'paid_social',
+        utm_campaign: 'medspa_growth_q4',
+        message: 'Interested in Meta Ads + automated booking reminders for new patients.',
+        ai_summary: 'Santa Monica MedSpa inquiring about Meta lead generation and AI follow-up.',
+      },
+      {
+        name: 'David Kowalski',
+        email: 'david@sunlinepavers.com',
+        phone: '+1 (626) 555-0164',
+        company: 'Sunline Pavers & Hardscape',
+        interest: 'Google PPC & Conversion Landing Pages',
+        source: 'contact_form',
+        status: 'won',
+        priority: 'hot',
+        deal_value: 6400,
+        city: 'Pasadena, CA',
+        utm_source: 'google',
+        utm_medium: 'organic',
+        utm_campaign: 'brand_search',
+        message: 'Signed 6-month retainer for Astro landings + Google PPC + Yelp.',
+        ai_summary: 'Closed-won hardscape client on full-funnel performance + AI Speed-to-Lead package.',
+      },
+    ];
+    const created = [];
+    for (const s of samples) created.push(await createLead(db, tid, s));
+    await createTask(db, tid, {
+      lead_id: created[0].id,
+      title: 'Send Yelp + AI Speed-to-Lead proposal to Vance Roofing',
+      due_date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      assignee: session.full_name || session.username,
+    });
+    for (const v of [
+      { visitor_id: 'v101', session_id: 's101', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_remodeling_ppc', dwell_seconds: 148, scroll_depth: 92, event_name: 'pageview', device_type: 'desktop', browser: 'Chrome', os: 'Windows', country: 'US', city: 'Los Angeles' },
+      { visitor_id: 'v101', session_id: 's101', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_remodeling_ppc', dwell_seconds: 148, scroll_depth: 92, event_name: 'ai_audit_submit', cta_label: 'Generate Free AI Audit', device_type: 'desktop', browser: 'Chrome', os: 'Windows', country: 'US', city: 'Los Angeles' },
+      { visitor_id: 'v102', session_id: 's102', page_path: '/', referrer_domain: 'yelp.com', utm_source: 'yelp', utm_campaign: 'socal_roofing_partner', dwell_seconds: 215, scroll_depth: 100, event_name: 'pageview', device_type: 'mobile', browser: 'Safari', os: 'iOS', country: 'US', city: 'Burbank' },
+      { visitor_id: 'v103', session_id: 's103', page_path: '/', referrer_domain: 'instagram.com', utm_source: 'meta', utm_campaign: 'medspa_growth_q4', dwell_seconds: 84, scroll_depth: 68, event_name: 'pageview', device_type: 'mobile', browser: 'Chrome', os: 'Android', country: 'US', city: 'Santa Monica' },
+    ]) {
+      await recordVisit(db, tid, v);
+    }
+    return jsonResponse(request, 201, { ok: true, created_leads: created.length });
+  }
+
+  return jsonResponse(request, 404, { ok: false, error: 'CRM endpoint not found.' });
+}

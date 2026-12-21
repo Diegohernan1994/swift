@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
   const STAGE_LABELS = {
     new: 'New',
@@ -84,7 +84,7 @@
   // ---------- Auth ----------
 
   async function checkAuth() {
-    const { data } = await api('/api/auth/me');
+    const { data } = await api('/api/crm/auth/me');
     if (!data) return;
     state.authenticated = Boolean(data.authenticated);
     state.setupAllowed = Boolean(data.setupAllowed);
@@ -98,8 +98,8 @@
       $('#tenant-label').textContent = data.tenant?.name || 'Swift Ad Solutions';
       $('#copilot-voice-label').textContent =
         state.voiceMode === 'hybrid_openai'
-          ? 'CRM-Only Support · Hybrid OpenAI + Browser Voice'
-          : 'CRM-Only Support · Browser Voice Guide';
+          ? 'CRM-Only Support Â· Hybrid OpenAI + Browser Voice'
+          : 'CRM-Only Support Â· Browser Voice Guide';
       await refreshAll();
     } else {
       $('#app-view').hidden = true;
@@ -123,7 +123,7 @@
   $('#auth-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const endpoint = state.setupAllowed ? '/api/auth/setup' : '/api/auth/login';
+    const endpoint = state.setupAllowed ? '/api/crm/auth/setup' : '/api/crm/auth/login';
     $('#auth-error').textContent = '';
     const { res, data } = await api(endpoint, {
       method: 'POST',
@@ -142,7 +142,7 @@
   });
 
   $('#logout-btn').addEventListener('click', async () => {
-    await api('/api/auth/logout', { method: 'POST' });
+    await api('/api/crm/auth/logout', { method: 'POST' });
     state.authenticated = false;
     state.csrfToken = '';
     await checkAuth();
@@ -211,7 +211,7 @@
 
   async function loadLeads() {
     const qs = buildLeadFiltersQuery();
-    const { data } = await api('/api/leads' + (qs ? `?${qs}` : ''));
+    const { data } = await api('/api/crm/leads' + (qs ? `?${qs}` : ''));
     if (!data?.ok) return;
     state.leads = data.leads || [];
     renderLeadsTable();
@@ -228,9 +228,9 @@
       tr.addEventListener('click', () => openLeadDrawer(lead.id));
       tr.append(
         el('td', {}, lead.name),
-        el('td', {}, lead.company || '—'),
+        el('td', {}, lead.company || 'â€”'),
         el('td', {}, lead.source),
-        el('td', {}, lead.interest || '—'),
+        el('td', {}, lead.interest || 'â€”'),
         (() => {
           const td = el('td');
           td.appendChild(el('span', { class: `badge ${lead.status}` }, STAGE_LABELS[lead.status] || lead.status));
@@ -259,7 +259,7 @@
       const nameTd = el('td');
       nameTd.append(
         el('strong', {}, lead.name),
-        el('div', { class: 'muted' }, [lead.email, lead.phone].filter(Boolean).join(' · ') || 'No contact info')
+        el('div', { class: 'muted' }, [lead.email, lead.phone].filter(Boolean).join(' Â· ') || 'No contact info')
       );
 
       const srcTd = el('td');
@@ -276,8 +276,8 @@
 
       tr.append(
         nameTd,
-        el('td', {}, lead.company || '—'),
-        el('td', {}, lead.interest || '—'),
+        el('td', {}, lead.company || 'â€”'),
+        el('td', {}, lead.interest || 'â€”'),
         srcTd,
         priTd,
         stTd,
@@ -310,15 +310,15 @@
         card.append(
           el('strong', {}, lead.name),
           el('span', { class: 'muted' }, lead.company || lead.interest || lead.source),
-          el('div', {}, `${fmtMoney(lead.deal_value)} · ${lead.priority.toUpperCase()}`)
+          el('div', {}, `${fmtMoney(lead.deal_value)} Â· ${lead.priority.toUpperCase()}`)
         );
         const actions = el('div', { class: 'kanban-card-actions' });
         const idx = STAGES.indexOf(stage);
         if (idx > 0) {
-          const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, '←');
+          const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, 'â†');
           prevBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            await api(`/api/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx - 1] }) });
+            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx - 1] }) });
             await refreshAll();
           });
           actions.appendChild(prevBtn);
@@ -326,10 +326,10 @@
           actions.appendChild(el('span'));
         }
         if (idx < STAGES.length - 1) {
-          const nextBtn = el('button', { type: 'button', class: 'btn primary small' }, '→');
+          const nextBtn = el('button', { type: 'button', class: 'btn primary small' }, 'â†’');
           nextBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            await api(`/api/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx + 1] }) });
+            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx + 1] }) });
             await refreshAll();
           });
           actions.appendChild(nextBtn);
@@ -346,14 +346,14 @@
   // ---------- Lead Detail Drawer ----------
 
   async function openLeadDrawer(leadId) {
-    const { data } = await api(`/api/leads/${leadId}`);
+    const { data } = await api(`/api/crm/leads/${leadId}`);
     if (!data?.ok || !data.lead) return;
     const lead = data.lead;
     state.selectedLeadId = lead.id;
 
     $('#drawer-source-badge').textContent = lead.source;
     $('#drawer-name').textContent = lead.name;
-    $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' · ') || 'No company listed';
+    $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' Â· ') || 'No company listed';
 
     const form = $('#drawer-edit-form');
     form.elements.status.value = lead.status;
@@ -364,10 +364,10 @@
     const meta = $('#drawer-meta');
     clear(meta);
     const metaPairs = [
-      ['Email', lead.email || '—'],
-      ['Phone', lead.phone || '—'],
-      ['Interest', lead.interest || '—'],
-      ['Website', lead.website || '—'],
+      ['Email', lead.email || 'â€”'],
+      ['Phone', lead.phone || 'â€”'],
+      ['Interest', lead.interest || 'â€”'],
+      ['Website', lead.website || 'â€”'],
       ['Submitted (PT)', lead.submission_date_time || lead.created_at],
       ['First Contacted', lead.first_contacted_at || 'Not yet'],
     ];
@@ -383,14 +383,14 @@
     const attr = $('#drawer-attribution');
     clear(attr);
     const attrPairs = [
-      ['Page URL', lead.page_url || '—'],
-      ['Page Title', lead.page_title || '—'],
-      ['UTM Source', lead.utm_source || '—'],
-      ['UTM Medium', lead.utm_medium || '—'],
-      ['UTM Campaign', lead.utm_campaign || '—'],
-      ['UTM Content / Term', [lead.utm_content, lead.utm_term].filter(Boolean).join(' / ') || '—'],
-      ['Client IP', lead.client_ip || '—'],
-      ['User Agent', lead.user_agent || '—'],
+      ['Page URL', lead.page_url || 'â€”'],
+      ['Page Title', lead.page_title || 'â€”'],
+      ['UTM Source', lead.utm_source || 'â€”'],
+      ['UTM Medium', lead.utm_medium || 'â€”'],
+      ['UTM Campaign', lead.utm_campaign || 'â€”'],
+      ['UTM Content / Term', [lead.utm_content, lead.utm_term].filter(Boolean).join(' / ') || 'â€”'],
+      ['Client IP', lead.client_ip || 'â€”'],
+      ['User Agent', lead.user_agent || 'â€”'],
     ];
     for (const [k, v] of attrPairs) {
       attr.append(el('dt', {}, k), el('dd', {}, v));
@@ -400,7 +400,7 @@
     clear(notesList);
     for (const n of lead.notes || []) {
       const item = el('div', { class: 'note-item' });
-      item.append(el('small', {}, `${n.author} · ${n.created_at.replace('T', ' ').slice(0, 16)}`), el('div', {}, n.body));
+      item.append(el('small', {}, `${n.author} Â· ${n.created_at.replace('T', ' ').slice(0, 16)}`), el('div', {}, n.body));
       notesList.appendChild(item);
     }
     if (!lead.notes || lead.notes.length === 0) {
@@ -419,7 +419,7 @@
     e.preventDefault();
     if (!state.selectedLeadId) return;
     const fd = new FormData(e.currentTarget);
-    await api(`/api/leads/${state.selectedLeadId}`, {
+    await api(`/api/crm/leads/${state.selectedLeadId}`, {
       method: 'PATCH',
       body: JSON.stringify({
         status: fd.get('status'),
@@ -438,7 +438,7 @@
     const fd = new FormData(e.currentTarget);
     const body = String(fd.get('body') || '').trim();
     if (!body) return;
-    await api(`/api/leads/${state.selectedLeadId}/notes`, {
+    await api(`/api/crm/leads/${state.selectedLeadId}/notes`, {
       method: 'POST',
       body: JSON.stringify({ body }),
     });
@@ -448,7 +448,7 @@
 
   $('#drawer-delete-btn').addEventListener('click', async () => {
     if (!state.selectedLeadId) return;
-    await api(`/api/leads/${state.selectedLeadId}`, { method: 'DELETE' });
+    await api(`/api/crm/leads/${state.selectedLeadId}`, { method: 'DELETE' });
     $('#lead-drawer').hidden = true;
     state.selectedLeadId = null;
     await refreshAll();
@@ -463,11 +463,11 @@
 
   $('#export-csv-btn').addEventListener('click', () => {
     const qs = buildLeadFiltersQuery();
-    window.location.href = `/api/leads/export?format=csv${qs ? `&${qs}` : ''}`;
+    window.location.href = `/api/crm/leads/export?format=csv${qs ? `&${qs}` : ''}`;
   });
   $('#export-json-btn').addEventListener('click', () => {
     const qs = buildLeadFiltersQuery();
-    window.location.href = `/api/leads/export?format=json${qs ? `&${qs}` : ''}`;
+    window.location.href = `/api/crm/leads/export?format=json${qs ? `&${qs}` : ''}`;
   });
 
   $('#new-lead-btn').addEventListener('click', () => $('#new-lead-modal').showModal());
@@ -477,7 +477,7 @@
     const fd = new FormData(e.currentTarget);
     const payload = Object.fromEntries(fd.entries());
     payload.deal_value = Number(payload.deal_value || 0);
-    const { res } = await api('/api/leads', { method: 'POST', body: JSON.stringify(payload) });
+    const { res } = await api('/api/crm/leads', { method: 'POST', body: JSON.stringify(payload) });
     if (res.ok) {
       e.currentTarget.reset();
       $('#new-lead-modal').close();
@@ -489,8 +489,8 @@
 
   async function loadAnalytics() {
     const [crmRes, webRes] = await Promise.all([
-      api('/api/analytics/crm?days=30'),
-      api('/api/analytics/web?days=30'),
+      api('/api/crm/analytics/crm?days=30'),
+      api('/api/crm/analytics/web?days=30'),
     ]);
     const crm = crmRes.data?.analytics;
     const web = webRes.data?.analytics;
@@ -521,7 +521,7 @@
       (web.by_origin || []).map((o) => ({
         label: o.origin,
         value: o.visits,
-        display: `${o.visits} visits · ${fmtDwell(o.avg_dwell)}`,
+        display: `${o.visits} visits Â· ${fmtDwell(o.avg_dwell)}`,
       })),
       'No site visits tracked yet'
     );
@@ -574,7 +574,7 @@
       (web.by_origin || []).map((o) => ({
         label: o.origin,
         value: o.visits,
-        display: `${o.visits} · ${fmtDwell(o.avg_dwell)}`,
+        display: `${o.visits} Â· ${fmtDwell(o.avg_dwell)}`,
       })),
       'Waiting for visitor traffic'
     );
@@ -582,7 +582,7 @@
     renderBars($('#web-by-location'), (web.by_location || []).map((l) => ({ label: l.location, value: l.count })), 'No locations yet');
     renderBars(
       $('#web-top-pages'),
-      (web.top_pages || []).map((p) => ({ label: p.path, value: p.visits, display: `${p.visits} · ${fmtDwell(p.avg_dwell)}` })),
+      (web.top_pages || []).map((p) => ({ label: p.path, value: p.visits, display: `${p.visits} Â· ${fmtDwell(p.avg_dwell)}` })),
       'No pages yet'
     );
     renderBars(
@@ -601,8 +601,8 @@
         el('td', {}, [v.utm_source || v.referrer_domain, v.utm_campaign].filter(Boolean).join(' / ')),
         el('td', {}, fmtDwell(v.dwell_seconds)),
         el('td', {}, `${v.scroll_depth}%`),
-        el('td', {}, `${v.device_type} · ${v.browser}/${v.os}`),
-        el('td', {}, [v.city, v.country].filter(Boolean).join(', ') || '—'),
+        el('td', {}, `${v.device_type} Â· ${v.browser}/${v.os}`),
+        el('td', {}, [v.city, v.country].filter(Boolean).join(', ') || 'â€”'),
         el('td', {}, (v.created_at || '').replace('T', ' ').slice(0, 16))
       );
       recentBody.appendChild(tr);
@@ -617,7 +617,7 @@
   // ---------- Webhooks ----------
 
   async function loadWebhooks() {
-    const { data } = await api('/api/webhooks/config');
+    const { data } = await api('/api/crm/webhooks/config');
     if (!data?.ok) return;
     $('#wh-leads-url').value = data.leads_webhook_url || '';
     $('#wh-leads-secret').value = data.leads_webhook_secret || '';
@@ -632,8 +632,8 @@
       tr.append(
         el('td', {}, ev.event_id),
         el('td', {}, ev.endpoint_type),
-        el('td', {}, ev.summary || '—'),
-        el('td', {}, ev.source_ip || '—'),
+        el('td', {}, ev.summary || 'â€”'),
+        el('td', {}, ev.source_ip || 'â€”'),
         el('td', {}, (ev.received_at || '').replace('T', ' ').slice(0, 19))
       );
       tbody.appendChild(tr);
@@ -657,16 +657,16 @@
   });
 
   $('#rotate-leads-secret').addEventListener('click', async () => {
-    await api('/api/webhooks/rotate', { method: 'POST', body: JSON.stringify({ kind: 'leads' }) });
+    await api('/api/crm/webhooks/rotate', { method: 'POST', body: JSON.stringify({ kind: 'leads' }) });
     await loadWebhooks();
   });
   $('#rotate-analytics-secret').addEventListener('click', async () => {
-    await api('/api/webhooks/rotate', { method: 'POST', body: JSON.stringify({ kind: 'analytics' }) });
+    await api('/api/crm/webhooks/rotate', { method: 'POST', body: JSON.stringify({ kind: 'analytics' }) });
     await loadWebhooks();
   });
   $('#test-webhook-btn').addEventListener('click', async () => {
-    $('#webhook-test-status').textContent = 'Sending signed test event…';
-    const { res, data } = await api('/api/webhooks/test', { method: 'POST' });
+    $('#webhook-test-status').textContent = 'Sending signed test eventâ€¦';
+    const { res, data } = await api('/api/crm/webhooks/test', { method: 'POST' });
     $('#webhook-test-status').textContent = res.ok
       ? `Delivered! Event ${data.event_id} created lead.`
       : data?.error || 'Test failed.';
@@ -687,7 +687,7 @@
   }
 
   async function loadTasks() {
-    const { data } = await api('/api/tasks');
+    const { data } = await api('/api/crm/tasks');
     if (!data?.ok) return;
     const box = $('#tasks-list');
     clear(box);
@@ -697,13 +697,13 @@
       const cb = el('input', { type: 'checkbox' });
       cb.checked = t.status === 'done';
       cb.addEventListener('change', async () => {
-        await api(`/api/tasks/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }) });
+        await api(`/api/crm/tasks/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }) });
         await refreshAll();
       });
       const text = el('div');
       text.append(
         el('strong', {}, t.title),
-        el('div', { class: 'muted' }, [t.lead_name, t.due_date ? `Due ${t.due_date}` : ''].filter(Boolean).join(' · ') || 'General task')
+        el('div', { class: 'muted' }, [t.lead_name, t.due_date ? `Due ${t.due_date}` : ''].filter(Boolean).join(' Â· ') || 'General task')
       );
       left.append(cb, text);
       row.append(left, el('span', { class: 'badge' }, t.status));
@@ -715,7 +715,7 @@
   $('#task-create-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const { res } = await api('/api/tasks', {
+    const { res } = await api('/api/crm/tasks', {
       method: 'POST',
       body: JSON.stringify({
         title: String(fd.get('title') || ''),
@@ -730,7 +730,7 @@
   });
 
   $('#seed-demo-btn').addEventListener('click', async () => {
-    await api('/api/demo/seed', { method: 'POST' });
+    await api('/api/crm/demo/seed', { method: 'POST' });
     await refreshAll();
   });
 
@@ -749,7 +749,7 @@
     if (!text) return;
     if (state.voiceMode === 'hybrid_openai') {
       try {
-        const res = await fetch('/api/copilot/speak', {
+        const res = await fetch('/api/crm/copilot/speak', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': state.csrfToken },
@@ -770,7 +770,7 @@
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = /[áéíóúñ¿¡]/i.test(text) ? 'es-ES' : 'en-US';
+      utter.lang = /[Ã¡Ã©Ã­Ã³ÃºÃ±Â¿Â¡]/i.test(text) ? 'es-ES' : 'en-US';
       window.speechSynthesis.speak(utter);
     }
   }
@@ -785,7 +785,7 @@
       speakBtn.addEventListener('click', () => speakText(text));
       tools.appendChild(speakBtn);
       if (suggestedTab && TAB_TITLES[suggestedTab]) {
-        const navBtn = el('button', { type: 'button', class: 'btn primary small' }, `Open ${TAB_TITLES[suggestedTab]} →`);
+        const navBtn = el('button', { type: 'button', class: 'btn primary small' }, `Open ${TAB_TITLES[suggestedTab]} â†’`);
         navBtn.addEventListener('click', () => switchTab(suggestedTab));
         tools.appendChild(navBtn);
       }
@@ -800,7 +800,7 @@
     if (!clean) return;
     appendCopilotMsg('user', clean);
     $('#copilot-input').value = '';
-    const { res, data } = await api('/api/copilot/chat', {
+    const { res, data } = await api('/api/crm/copilot/chat', {
       method: 'POST',
       body: JSON.stringify({ question: clean, history: state.copilotHistory }),
     });
@@ -861,7 +861,7 @@
           micBtn.textContent = 'Mic';
           stream.getTracks().forEach((t) => t.stop());
           const blob = new Blob(state.audioChunks, { type: mr.mimeType || 'audio/webm' });
-          const res = await fetch('/api/copilot/transcribe', {
+          const res = await fetch('/api/crm/copilot/transcribe', {
             method: 'POST',
             credentials: 'same-origin',
             headers: {
@@ -897,7 +897,7 @@
     rec.lang = navigator.language || 'es-ES';
     rec.interimResults = false;
     micBtn.classList.add('recording');
-    micBtn.textContent = 'Listening…';
+    micBtn.textContent = 'Listeningâ€¦';
     rec.onresult = (ev) => {
       const transcript = ev.results?.[0]?.[0]?.transcript || '';
       if (transcript) askCopilot(transcript);
@@ -916,3 +916,4 @@
 
   checkAuth();
 })();
+

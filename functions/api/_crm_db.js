@@ -1,0 +1,607 @@
+/**
+ * Multi-tenant Cloudflare D1 data access layer for Swift Mini-CRM.
+ * All tenant-scoped functions require a non-empty tenantId.
+ */
+
+import { generateToken, generateWebhookSecret, hashPassword, sanitizeEnum, sanitizeText } from './_crm_security.js';
+
+export const VALID_LEAD_STATUSES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
+export const VALID_PRIORITIES = ['hot', 'warm', 'cold'];
+export const VALID_SOURCES = ['contact_form', 'ai_concierge', 'ai_audit', 'manual', 'webhook'];
+export const VALID_TASK_STATUSES = ['open', 'done'];
+
+function utcNowIso() {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function utcToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function requireTenant(tenantId) {
+  if (typeof tenantId !== 'string' || !tenantId.trim()) {
+    throw new Error('tenantId is required for all tenant-scoped D1 operations.');
+  }
+  return tenantId.trim();
+}
+
+export async function ensureDefaultTenant(db, tenantId = 'swift-main') {
+  const existing = await db.prepare('SELECT * FROM tenants WHERE id = ?').bind(tenantId).first();
+  if (existing) return existing;
+  const now = utcNowIso();
+  const wh = generateWebhookSecret();
+  const an = generateWebhookSecret();
+  await db
+    .prepare(
+      'INSERT OR IGNORE INTO tenants (id, name, domain, webhook_secret, analytics_secret, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+    .bind(tenantId, 'Swift Ad Solutions', 'swiftadsolutions.com', wh, an, now)
+    .run();
+  return db.prepare('SELECT * FROM tenants WHERE id = ?').bind(tenantId).first();
+}
+
+export async function countUsers(db) {
+  const row = await db.prepare('SELECT COUNT(*) AS c FROM users').first();
+  return Number(row?.c || 0);
+}
+
+export async function createUser(db, tenantId, username, password, role = 'superadmin', fullName = '') {
+  const tid = requireTenant(tenantId);
+  const uname = sanitizeText(username, 80).toLowerCase();
+  if (!uname) throw new Error('Username is required.');
+  const pwHash = await hashPassword(password);
+  const id = generateToken(12);
+  const now = utcNowIso();
+  await db
+    .prepare(
+      'INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(id, tid, uname, sanitizeText(fullName || uname, 120), role, pwHash, now)
+    .run();
+  return { id, tenant_id: tid, username: uname, full_name: fullName || uname, role };
+}
+
+export async function getUserByUsername(db, username) {
+  const uname = String(username || '').trim().toLowerCase();
+  if (!uname) return null;
+  return db.prepare('SELECT * FROM users WHERE username = ?').bind(uname).first();
+}
+
+export async function createSession(db, userId, tenantId, ttlSeconds = 86400) {
+  const tid = requireTenant(tenantId);
+  const token = generateToken(32);
+  const csrf = generateToken(24);
+  const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
+  await db
+    .prepare(
+      'INSERT INTO sessions (token, user_id, tenant_id, csrf_token, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+    .bind(token, userId, tid, csrf, expires, utcNowIso())
+    .run();
+  return { token, csrf_token: csrf, expires_at: expires };
+}
+
+export async function getSession(db, token) {
+  if (!token) return null;
+  const now = Math.floor(Date.now() / 1000);
+  return db
+    .prepare(
+      `SELECT s.token, s.user_id, s.tenant_id, s.csrf_token, s.expires_at,
+              u.username, u.full_name, u.role
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > ?`
+    )
+    .bind(token, now)
+    .first();
+}
+
+export async function deleteSession(db, token) {
+  if (!token) return;
+  await db.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
+}
+
+export async function getTenant(db, tenantId) {
+  const tid = requireTenant(tenantId);
+  return db.prepare('SELECT * FROM tenants WHERE id = ?').bind(tid).first();
+}
+
+export async function rotateWebhookSecret(db, tenantId, kind = 'leads') {
+  const tid = requireTenant(tenantId);
+  const secret = generateWebhookSecret();
+  const sql =
+    kind === 'analytics'
+      ? 'UPDATE tenants SET analytics_secret = ? WHERE id = ?'
+      : 'UPDATE tenants SET webhook_secret = ? WHERE id = ?';
+  await db.prepare(sql).bind(secret, tid).run();
+  return secret;
+}
+
+export async function registerWebhookEventAtomic(db, tenantId, eventId, endpointType, sourceIp = '', summary = '') {
+  const tid = requireTenant(tenantId);
+  const res = await db
+    .prepare(
+      `INSERT OR IGNORE INTO webhook_events
+       (tenant_id, event_id, endpoint_type, status_code, source_ip, summary, received_at)
+       VALUES (?, ?, ?, 200, ?, ?, ?)`
+    )
+    .bind(
+      tid,
+      sanitizeText(eventId, 128),
+      sanitizeText(endpointType, 40),
+      sanitizeText(sourceIp, 64),
+      sanitizeText(summary, 240),
+      utcNowIso()
+    )
+    .run();
+  return Number(res?.meta?.changes || 0) > 0;
+}
+
+export async function listWebhookEvents(db, tenantId, limit = 30) {
+  const tid = requireTenant(tenantId);
+  const { results } = await db
+    .prepare(
+      `SELECT event_id, endpoint_type, status_code, source_ip, summary, received_at
+       FROM webhook_events WHERE tenant_id = ? ORDER BY received_at DESC LIMIT ?`
+    )
+    .bind(tid, Math.max(1, Math.min(limit, 200)))
+    .all();
+  return results || [];
+}
+
+export async function createLead(db, tenantId, data) {
+  const tid = requireTenant(tenantId);
+  const id = generateToken(10);
+  const now = utcNowIso();
+  const source = sanitizeEnum(data.source || 'contact_form', VALID_SOURCES, 'webhook');
+  const status = sanitizeEnum(data.status || 'new', VALID_LEAD_STATUSES, 'new');
+  const priority = sanitizeEnum(
+    data.priority || (source === 'ai_concierge' || source === 'ai_audit' ? 'hot' : 'warm'),
+    VALID_PRIORITIES,
+    'warm'
+  );
+  const dealVal = Math.max(0, Math.min(Number(data.deal_value || 0) || 0, 10_000_000));
+  const qualJson =
+    typeof data.ai_qualification === 'object' && data.ai_qualification !== null
+      ? JSON.stringify(data.ai_qualification).slice(0, 4000)
+      : sanitizeText(data.ai_qualification || '{}', 4000);
+
+  await db
+    .prepare(
+      `INSERT INTO leads (
+        id, tenant_id, name, email, phone, company, message, interest,
+        source, status, priority, deal_value, assigned_to, city, website,
+        ai_summary, ai_qualification_json, page_url, page_title,
+        utm_source, utm_medium, utm_campaign, utm_content, utm_term,
+        client_ip, user_agent, submission_date_time, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      tid,
+      sanitizeText(data.name || data.full_name || 'Unknown Lead', 140),
+      sanitizeText(data.email || '', 254),
+      sanitizeText(data.phone || '', 40),
+      sanitizeText(data.company || '', 160),
+      sanitizeText(data.message || '', 4000),
+      sanitizeText(data.Interest || data.interest || 'Discovery Call', 160),
+      source,
+      status,
+      priority,
+      dealVal,
+      sanitizeText(data.assigned_to || '', 80),
+      sanitizeText(data.city || '', 120),
+      sanitizeText(data.website || '', 240),
+      sanitizeText(data.ai_summary || '', 2000),
+      qualJson,
+      sanitizeText(data.Url || data.page_url || data.url || '', 500),
+      sanitizeText(data.Title || data.page_title || data.title || '', 240),
+      sanitizeText(data.utm_source || '', 120),
+      sanitizeText(data.utm_medium || '', 120),
+      sanitizeText(data.utm_campaign || '', 160),
+      sanitizeText(data.utm_content || '', 160),
+      sanitizeText(data.utm_term || '', 160),
+      sanitizeText(data.client_ip || '', 64),
+      sanitizeText(data.user_agent || '', 300),
+      sanitizeText(data.submission_date_time || now, 80),
+      now,
+      now
+    )
+    .run();
+
+  return getLead(db, tid, id);
+}
+
+export async function listLeads(db, tenantId, filters = {}) {
+  const tid = requireTenant(tenantId);
+  const where = ['tenant_id = ?'];
+  const params = [tid];
+  if (filters.status && VALID_LEAD_STATUSES.includes(filters.status)) {
+    where.push('status = ?');
+    params.push(filters.status);
+  }
+  if (filters.source && VALID_SOURCES.includes(filters.source)) {
+    where.push('source = ?');
+    params.push(filters.source);
+  }
+  if (filters.priority && VALID_PRIORITIES.includes(filters.priority)) {
+    where.push('priority = ?');
+    params.push(filters.priority);
+  }
+  if (filters.search && filters.search.trim()) {
+    const like = `%${filters.search.trim()}%`;
+    where.push(
+      '(name LIKE ? OR email LIKE ? OR phone LIKE ? OR company LIKE ? OR interest LIKE ? OR message LIKE ? OR utm_campaign LIKE ?)'
+    );
+    params.push(like, like, like, like, like, like, like);
+  }
+  const limit = Math.max(1, Math.min(Number(filters.limit || 200), 1000));
+  params.push(limit);
+
+  const { results } = await db
+    .prepare(`SELECT * FROM leads WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  return results || [];
+}
+
+export async function getLead(db, tenantId, leadId) {
+  const tid = requireTenant(tenantId);
+  const lead = await db.prepare('SELECT * FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+  if (!lead) return null;
+  const { results: notes } = await db
+    .prepare(
+      `SELECT n.id, n.author, n.body, n.created_at
+       FROM lead_notes n JOIN leads l ON l.id = n.lead_id
+       WHERE n.lead_id = ? AND l.tenant_id = ?
+       ORDER BY n.created_at DESC`
+    )
+    .bind(leadId, tid)
+    .all();
+  const { results: tasks } = await db
+    .prepare(
+      `SELECT id, title, due_date, status, assignee, created_at
+       FROM tasks WHERE lead_id = ? AND tenant_id = ? ORDER BY created_at DESC`
+    )
+    .bind(leadId, tid)
+    .all();
+  return { ...lead, notes: notes || [], tasks: tasks || [] };
+}
+
+export async function updateLead(db, tenantId, leadId, patch) {
+  const tid = requireTenant(tenantId);
+  const existing = await getLead(db, tid, leadId);
+  if (!existing) return null;
+
+  const updates = [];
+  const params = [];
+  if ('status' in patch) {
+    const ns = sanitizeEnum(patch.status, VALID_LEAD_STATUSES, existing.status);
+    updates.push('status = ?');
+    params.push(ns);
+    if (ns !== 'new' && !existing.first_contacted_at) {
+      updates.push('first_contacted_at = ?');
+      params.push(utcNowIso());
+    }
+  }
+  if ('priority' in patch) {
+    updates.push('priority = ?');
+    params.push(sanitizeEnum(patch.priority, VALID_PRIORITIES, existing.priority));
+  }
+  if ('deal_value' in patch) {
+    const v = Math.max(0, Math.min(Number(patch.deal_value || 0) || 0, 10_000_000));
+    updates.push('deal_value = ?');
+    params.push(v);
+  }
+  for (const [f, max] of [
+    ['name', 140],
+    ['email', 254],
+    ['phone', 40],
+    ['company', 160],
+    ['interest', 160],
+    ['assigned_to', 80],
+    ['city', 120],
+    ['website', 240],
+  ]) {
+    if (f in patch) {
+      updates.push(`${f} = ?`);
+      params.push(sanitizeText(patch[f], max));
+    }
+  }
+  if (!updates.length) return existing;
+  updates.push('updated_at = ?');
+  params.push(utcNowIso(), leadId, tid);
+  await db.prepare(`UPDATE leads SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params).run();
+  return getLead(db, tid, leadId);
+}
+
+export async function deleteLead(db, tenantId, leadId) {
+  const tid = requireTenant(tenantId);
+  const res = await db.prepare('DELETE FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).run();
+  return Number(res?.meta?.changes || 0) > 0;
+}
+
+export async function addLeadNote(db, tenantId, leadId, author, body) {
+  const tid = requireTenant(tenantId);
+  const cleanBody = sanitizeText(body, 2000);
+  if (!cleanBody) throw new Error('Note body is required.');
+  const owner = await db.prepare('SELECT id FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+  if (!owner) return null;
+  const id = generateToken(10);
+  const now = utcNowIso();
+  await db
+    .prepare('INSERT INTO lead_notes (id, lead_id, author, body, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, leadId, sanitizeText(author, 80), cleanBody, now)
+    .run();
+  await db.prepare('UPDATE leads SET updated_at = ? WHERE id = ? AND tenant_id = ?').bind(now, leadId, tid).run();
+  return { id, lead_id: leadId, author, body: cleanBody, created_at: now };
+}
+
+export async function listTasks(db, tenantId) {
+  const tid = requireTenant(tenantId);
+  const { results } = await db
+    .prepare(
+      `SELECT t.id, t.lead_id, t.title, t.due_date, t.status, t.assignee, t.created_at,
+              COALESCE(l.name, '') AS lead_name, COALESCE(l.company, '') AS lead_company
+       FROM tasks t
+       LEFT JOIN leads l ON l.id = t.lead_id AND l.tenant_id = t.tenant_id
+       WHERE t.tenant_id = ?
+       ORDER BY CASE t.status WHEN 'open' THEN 0 ELSE 1 END, t.due_date ASC, t.created_at DESC`
+    )
+    .bind(tid)
+    .all();
+  return results || [];
+}
+
+export async function createTask(db, tenantId, data) {
+  const tid = requireTenant(tenantId);
+  const title = sanitizeText(data.title || '', 240);
+  if (!title) throw new Error('Task title is required.');
+  const leadId = (data.lead_id || '').trim() || null;
+  if (leadId) {
+    const exists = await db.prepare('SELECT id FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+    if (!exists) throw new Error('Lead not found.');
+  }
+  const id = generateToken(10);
+  const now = utcNowIso();
+  await db
+    .prepare(
+      'INSERT INTO tasks (id, tenant_id, lead_id, title, due_date, status, assignee, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(id, tid, leadId, title, sanitizeText(data.due_date || '', 40), 'open', sanitizeText(data.assignee || '', 80), now)
+    .run();
+  return { id, tenant_id: tid, lead_id: leadId, title, due_date: data.due_date || '', status: 'open', created_at: now };
+}
+
+export async function updateTask(db, tenantId, taskId, status) {
+  const tid = requireTenant(tenantId);
+  const clean = sanitizeEnum(status, VALID_TASK_STATUSES, 'open');
+  const res = await db
+    .prepare('UPDATE tasks SET status = ? WHERE id = ? AND tenant_id = ?')
+    .bind(clean, taskId, tid)
+    .run();
+  return Number(res?.meta?.changes || 0) > 0;
+}
+
+export async function recordVisit(db, tenantId, data) {
+  const tid = requireTenant(tenantId);
+  const id = generateToken(10);
+  const now = utcNowIso();
+  const dwell = Math.max(0, Math.min(Math.round(Number(data.dwell_seconds || 0) || 0), 86400));
+  const scroll = Math.max(0, Math.min(Math.round(Number(data.scroll_depth || 0) || 0), 100));
+  await db
+    .prepare(
+      `INSERT INTO site_visits (
+        id, tenant_id, visitor_id, session_id, page_url, page_path, page_title,
+        referrer, referrer_domain, utm_source, utm_medium, utm_campaign,
+        dwell_seconds, scroll_depth, event_name, cta_label, device_type,
+        browser, os, screen_res, language, country, city, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      tid,
+      sanitizeText(data.visitor_id || 'anon', 80),
+      sanitizeText(data.session_id || id, 80),
+      sanitizeText(data.page_url || '/', 500),
+      sanitizeText(data.page_path || '/', 240),
+      sanitizeText(data.page_title || '', 240),
+      sanitizeText(data.referrer || '', 500),
+      sanitizeText(data.referrer_domain || 'Direct', 160) || 'Direct',
+      sanitizeText(data.utm_source || '', 120),
+      sanitizeText(data.utm_medium || '', 120),
+      sanitizeText(data.utm_campaign || '', 160),
+      dwell,
+      scroll,
+      sanitizeText(data.event_name || 'pageview', 60),
+      sanitizeText(data.cta_label || '', 160),
+      sanitizeText(data.device_type || 'desktop', 30),
+      sanitizeText(data.browser || 'Other', 40),
+      sanitizeText(data.os || 'Other', 40),
+      sanitizeText(data.screen_res || '', 30),
+      sanitizeText(data.language || '', 30),
+      sanitizeText(data.country || '', 60),
+      sanitizeText(data.city || '', 80),
+      now
+    )
+    .run();
+  return { id, recorded_at: now };
+}
+
+export async function getCrmAnalytics(db, tenantId, days = 30) {
+  const tid = requireTenant(tenantId);
+  const since = new Date(Date.now() - days * 86400 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const [totalRow, statusRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow] =
+    await Promise.all([
+      db.prepare('SELECT COUNT(*) AS c FROM leads WHERE tenant_id = ?').bind(tid).first(),
+      db.prepare('SELECT status, COUNT(*) AS c, SUM(deal_value) AS v FROM leads WHERE tenant_id = ? GROUP BY status').bind(tid).all(),
+      db.prepare('SELECT source, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY source ORDER BY c DESC').bind(tid).all(),
+      db.prepare('SELECT interest, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY interest ORDER BY c DESC LIMIT 8').bind(tid).all(),
+      db.prepare('SELECT utm_source, utm_campaign, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY utm_source, utm_campaign ORDER BY c DESC LIMIT 10').bind(tid).all(),
+      db.prepare('SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS c FROM leads WHERE tenant_id = ? AND created_at >= ? GROUP BY d ORDER BY d ASC').bind(tid, since).all(),
+      db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status != 'lost'").bind(tid).first(),
+      db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status = 'won'").bind(tid).first(),
+      db.prepare("SELECT COUNT(*) AS c FROM tasks WHERE tenant_id = ? AND status = 'open'").bind(tid).first(),
+    ]);
+
+  const total = Number(totalRow?.c || 0);
+  const byStatus = {};
+  for (const r of statusRows.results || []) {
+    byStatus[r.status] = { count: Number(r.c || 0), value: Number(r.v || 0) };
+  }
+  const wonCount = byStatus.won?.count || 0;
+  const qualifiedCount = (byStatus.qualified?.count || 0) + (byStatus.proposal?.count || 0) + wonCount;
+
+  return {
+    total_leads: total,
+    new_leads: byStatus.new?.count || 0,
+    qualified_leads: qualifiedCount,
+    won_leads: wonCount,
+    conversion_rate: total ? Math.round((wonCount / total) * 1000) / 10 : 0,
+    qualification_rate: total ? Math.round((qualifiedCount / total) * 1000) / 10 : 0,
+    pipeline_value: Number(pipeRow?.v || 0),
+    won_value: Number(wonRow?.v || 0),
+    open_tasks: Number(taskRow?.c || 0),
+    by_status: byStatus,
+    by_source: (sourceRows.results || []).map((r) => ({ source: r.source, count: Number(r.c || 0) })),
+    by_interest: (interestRows.results || []).map((r) => ({ interest: r.interest, count: Number(r.c || 0) })),
+    by_campaign: (campRows.results || []).map((r) => ({
+      utm_source: r.utm_source || 'Direct',
+      utm_campaign: r.utm_campaign || '—',
+      count: Number(r.c || 0),
+    })),
+    daily_trend: (dailyRows.results || []).map((r) => ({ day: r.d, count: Number(r.c || 0) })),
+  };
+}
+
+export async function getWebAnalytics(db, tenantId, days = 30) {
+  const tid = requireTenant(tenantId);
+  const since = new Date(Date.now() - days * 86400 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const [summary, origRows, devRows, locRows, pageRows, ctaRows, dailyRows, recentRows] = await Promise.all([
+    db
+      .prepare(
+        `SELECT COUNT(*) AS total_events,
+                SUM(CASE WHEN event_name = 'pageview' THEN 1 ELSE 0 END) AS pageviews,
+                COUNT(DISTINCT visitor_id) AS unique_visitors,
+                COUNT(DISTINCT session_id) AS sessions,
+                COALESCE(AVG(NULLIF(dwell_seconds, 0)), 0) AS avg_dwell,
+                COALESCE(AVG(NULLIF(scroll_depth, 0)), 0) AS avg_scroll
+         FROM site_visits WHERE tenant_id = ? AND created_at >= ?`
+      )
+      .bind(tid, since)
+      .first(),
+    db
+      .prepare(
+        `SELECT CASE WHEN utm_source != '' THEN utm_source ELSE referrer_domain END AS origin,
+                COUNT(*) AS c, AVG(NULLIF(dwell_seconds, 0)) AS avg_d
+         FROM site_visits WHERE tenant_id = ? AND created_at >= ?
+         GROUP BY origin ORDER BY c DESC LIMIT 10`
+      )
+      .bind(tid, since)
+      .all(),
+    db
+      .prepare('SELECT device_type, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY device_type ORDER BY c DESC')
+      .bind(tid, since)
+      .all(),
+    db
+      .prepare('SELECT country, city, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY country, city ORDER BY c DESC LIMIT 8')
+      .bind(tid, since)
+      .all(),
+    db
+      .prepare('SELECT page_path, COUNT(*) AS c, AVG(NULLIF(dwell_seconds, 0)) AS avg_d FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY page_path ORDER BY c DESC LIMIT 8')
+      .bind(tid, since)
+      .all(),
+    db
+      .prepare("SELECT event_name, cta_label, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name != 'pageview' GROUP BY event_name, cta_label ORDER BY c DESC LIMIT 10")
+      .bind(tid, since)
+      .all(),
+    db
+      .prepare('SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY d ORDER BY d ASC')
+      .bind(tid, since)
+      .all(),
+    db
+      .prepare(
+        `SELECT page_path, referrer_domain, utm_source, utm_campaign, dwell_seconds,
+                scroll_depth, event_name, cta_label, device_type, browser, os,
+                country, city, created_at
+         FROM site_visits WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 30`
+      )
+      .bind(tid)
+      .all(),
+  ]);
+
+  return {
+    total_events: Number(summary?.total_events || 0),
+    pageviews: Number(summary?.pageviews || 0),
+    unique_visitors: Number(summary?.unique_visitors || 0),
+    sessions: Number(summary?.sessions || 0),
+    avg_dwell_seconds: Math.round(Number(summary?.avg_dwell || 0) * 10) / 10,
+    avg_scroll_depth: Math.round(Number(summary?.avg_scroll || 0) * 10) / 10,
+    by_origin: (origRows.results || []).map((r) => ({
+      origin: r.origin || 'Direct',
+      visits: Number(r.c || 0),
+      avg_dwell: Math.round(Number(r.avg_d || 0) * 10) / 10,
+    })),
+    by_device: (devRows.results || []).map((r) => ({ device: r.device_type, count: Number(r.c || 0) })),
+    by_location: (locRows.results || []).map((r) => ({
+      location: [r.city, r.country].filter(Boolean).join(', ') || 'Unknown',
+      count: Number(r.c || 0),
+    })),
+    top_pages: (pageRows.results || []).map((r) => ({
+      path: r.page_path,
+      visits: Number(r.c || 0),
+      avg_dwell: Math.round(Number(r.avg_d || 0) * 10) / 10,
+    })),
+    cta_events: (ctaRows.results || []).map((r) => ({
+      event: r.event_name,
+      label: r.cta_label || '—',
+      count: Number(r.c || 0),
+    })),
+    daily_trend: (dailyRows.results || []).map((r) => ({ day: r.d, visits: Number(r.c || 0) })),
+    recent_visits: recentRows.results || [],
+  };
+}
+
+export async function reserveAiQuota(db, tenantId, env) {
+  const tid = requireTenant(tenantId);
+  const today = utcToday();
+  const tenant = await getTenant(db, tid);
+  const tCap = Number(tenant?.daily_ai_limit || 250);
+  const tokCap = Number(tenant?.daily_token_limit || 300000);
+  const gCap = Number(env?.AI_GLOBAL_DAILY_LIMIT || 1000);
+
+  const [uRow, gRow] = await Promise.all([
+    db.prepare('SELECT calls_count, tokens_count FROM ai_usage WHERE usage_date = ? AND tenant_id = ?').bind(today, tid).first(),
+    db.prepare('SELECT COALESCE(SUM(calls_count), 0) AS total FROM ai_usage WHERE usage_date = ?').bind(today).first(),
+  ]);
+
+  if (Number(uRow?.calls_count || 0) >= tCap) return { allowed: false, reason: 'Tenant daily AI call quota reached.' };
+  if (Number(gRow?.total || 0) >= gCap) return { allowed: false, reason: 'Global daily AI call quota reached.' };
+  if (Number(uRow?.tokens_count || 0) >= tokCap) return { allowed: false, reason: 'Tenant daily AI token quota reached.' };
+
+  await db
+    .prepare(
+      `INSERT INTO ai_usage (usage_date, tenant_id, calls_count, tokens_count)
+       VALUES (?, ?, 1, 0)
+       ON CONFLICT(usage_date, tenant_id) DO UPDATE SET calls_count = calls_count + 1`
+    )
+    .bind(today, tid)
+    .run();
+
+  return { allowed: true, reason: 'ok' };
+}
+
+export async function recordAiTokens(db, tenantId, totalTokens) {
+  const tid = requireTenant(tenantId);
+  const tokens = Math.max(0, Math.round(Number(totalTokens || 0)));
+  if (!tokens) return;
+  const today = utcToday();
+  await db
+    .prepare(
+      `INSERT INTO ai_usage (usage_date, tenant_id, calls_count, tokens_count)
+       VALUES (?, ?, 0, ?)
+       ON CONFLICT(usage_date, tenant_id) DO UPDATE SET tokens_count = tokens_count + ?`
+    )
+    .bind(today, tid, tokens, tokens)
+    .run();
+}

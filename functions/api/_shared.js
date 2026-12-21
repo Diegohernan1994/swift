@@ -1,3 +1,5 @@
+import { createLead, ensureDefaultTenant } from './_crm_db.js';
+
 const buckets = new Map();
 
 export function getClientIp(request) {
@@ -145,8 +147,20 @@ export async function deliverLead(request, env, lead) {
     user_agent: request.headers.get('user-agent') || '',
   };
 
+  // 1. Direct write into Cloudflare D1 when DB binding is present
+  let savedToD1 = false;
+  if (env?.DB) {
+    try {
+      await ensureDefaultTenant(env.DB, 'swift-main');
+      await createLead(env.DB, 'swift-main', payload);
+      savedToD1 = true;
+    } catch {
+      // Do not block external webhook if D1 tables aren't initialized yet
+    }
+  }
+
   if (!webhookUrl) {
-    return { delivered: false, mode: 'unconfigured' };
+    return { delivered: savedToD1, mode: savedToD1 ? 'd1' : 'unconfigured' };
   }
 
   const rawBody = JSON.stringify(payload);
@@ -159,5 +173,5 @@ export async function deliverLead(request, env, lead) {
     signal: AbortSignal.timeout(10000),
   });
 
-  return { delivered: response.ok, mode: 'webhook', status: response.status };
+  return { delivered: response.ok || savedToD1, mode: savedToD1 ? 'd1+webhook' : 'webhook', status: response.status };
 }
