@@ -1,0 +1,97 @@
+<script>
+  (() => {
+    const startedAt = Date.now();
+    let maxScroll = 0;
+    let sentExit = false;
+
+    function getId(key: string, storage: Storage) {
+      try {
+        let id = storage.getItem(key);
+        if (!id) {
+          id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).slice(0, 24);
+          storage.setItem(key, id);
+        }
+        return id;
+      } catch {
+        return 'anon';
+      }
+    }
+
+    const visitorId = getId('swift_vid', localStorage);
+    const sessionId = getId('swift_sid', sessionStorage);
+    const params = new URLSearchParams(window.location.search);
+
+    function updateScroll() {
+      const doc = document.documentElement;
+      const total = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100)));
+      if (pct > maxScroll) maxScroll = pct;
+    }
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    updateScroll();
+
+    function sendEvent(eventName: string, ctaLabel = '') {
+      const dwellSeconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+      const payload = JSON.stringify({
+        visitor_id: visitorId,
+        session_id: sessionId,
+        page_url: window.location.href,
+        page_path: window.location.pathname,
+        page_title: document.title,
+        referrer: document.referrer || '',
+        utm_source: params.get('utm_source') || '',
+        utm_medium: params.get('utm_medium') || '',
+        utm_campaign: params.get('utm_campaign') || '',
+        dwell_seconds: dwellSeconds,
+        scroll_depth: maxScroll,
+        event_name: eventName,
+        cta_label: ctaLabel,
+        screen_res: `${window.screen.width}x${window.screen.height}`,
+        language: navigator.language || '',
+      });
+
+      if (navigator.sendBeacon) {
+        const blob = new Blob([payload], { type: 'application/json' });
+        navigator.sendBeacon('/api/track', blob);
+      } else {
+        fetch('/api/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    }
+
+    // Track key CTA & AI interactions
+    document.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (target.closest('#swift-ai-toggle, [data-open-swift-ai]')) {
+        sendEvent('ai_concierge_open', 'Ask Swift AI');
+      } else if (target.closest('.hero a')) {
+        sendEvent('cta_click', 'Schedule Your Discovery Call');
+      } else if (target.closest('.get-started, .stats a')) {
+        sendEvent('cta_click', 'GET STARTED');
+      } else if (target.closest('#audit-to-contact')) {
+        sendEvent('ai_audit_to_contact', 'Send Audit Brief to Team');
+      }
+    });
+
+    document.querySelector('#swift-audit-form')?.addEventListener('submit', () => {
+      sendEvent('ai_audit_submit', 'Generate Free AI Audit');
+    });
+
+    function sendExit() {
+      if (sentExit) return;
+      sentExit = true;
+      updateScroll();
+      sendEvent('pageview');
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') sendExit();
+    });
+    window.addEventListener('pagehide', sendExit);
+  })();
+</script>

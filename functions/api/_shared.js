@@ -38,6 +38,37 @@ export function checkRateLimit(key, maxRequests, windowMs) {
   return { allowed: true, retryAfterSec: 0 };
 }
 
+export async function signWebhookHeaders(secret, rawBody) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const eventId = `ev_${timestamp}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Swift-Timestamp': timestamp,
+    'X-Swift-Event-Id': eventId,
+  };
+
+  if (secret) {
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const data = encoder.encode(`${timestamp}.${eventId}.${rawBody}`);
+    const sigBuf = await crypto.subtle.sign('HMAC', key, data);
+    const hex = Array.from(new Uint8Array(sigBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    headers['X-Swift-Signature'] = `sha256=${hex}`;
+    headers['X-Swift-Webhook-Secret'] = secret;
+  }
+
+  return headers;
+}
+
 export async function callOpenAI({
   apiKey,
   model = 'gpt-4o-mini',
@@ -118,16 +149,13 @@ export async function deliverLead(request, env, lead) {
     return { delivered: false, mode: 'unconfigured' };
   }
 
-  const headers = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  };
-  if (webhookSecret) headers['X-Swift-Webhook-Secret'] = webhookSecret;
+  const rawBody = JSON.stringify(payload);
+  const headers = await signWebhookHeaders(webhookSecret, rawBody);
 
   const response = await fetch(webhookUrl, {
     method: 'POST',
     headers,
-    body: JSON.stringify(payload),
+    body: rawBody,
     signal: AbortSignal.timeout(10000),
   });
 
