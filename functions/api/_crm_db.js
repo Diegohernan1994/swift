@@ -7,7 +7,7 @@ import { generateToken, generateWebhookSecret, hashPassword, sanitizeEnum, sanit
 
 export const VALID_LEAD_STATUSES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
 export const VALID_PRIORITIES = ['hot', 'warm', 'cold'];
-export const VALID_SOURCES = ['contact_form', 'ai_concierge', 'ai_audit', 'manual', 'webhook'];
+export const VALID_SOURCES = ['contact_form', 'ai_chat', 'ai_audit', 'manual', 'webhook'];
 export const VALID_TASK_STATUSES = ['open', 'done'];
 
 function utcNowIso() {
@@ -156,7 +156,7 @@ export async function createLead(db, tenantId, data) {
   const source = sanitizeEnum(data.source || 'contact_form', VALID_SOURCES, 'webhook');
   const status = sanitizeEnum(data.status || 'new', VALID_LEAD_STATUSES, 'new');
   const priority = sanitizeEnum(
-    data.priority || (source === 'ai_concierge' || source === 'ai_audit' ? 'hot' : 'warm'),
+    data.priority || (source === 'ai_chat' || source === 'ai_audit' ? 'hot' : 'warm'),
     VALID_PRIORITIES,
     'warm'
   );

@@ -57,7 +57,7 @@ async function inspectPublicSite(rawUrl) {
       description: descMatch?.[1]?.replace(/\s+/g, ' ').trim().slice(0, 240) || '',
       hasForm: /<form[\s>]/i.test(html),
       hasViewport: /name=["']viewport["']/i.test(html),
-      hasChatHint: /(intercom|drift|tidio|hubspot|livechat|crisp|chatbot|concierge|widget)/i.test(html),
+      hasChatHint: /(intercom|drift|tidio|hubspot|livechat|crisp|chatbot|widget)/i.test(html),
     };
   } catch {
     return { url: safeUrl.toString(), reachable: false };
@@ -77,7 +77,7 @@ function buildDemoAudit({ businessType, city, channels, site }) {
       {
         area: 'Speed-to-Lead AI Qualification',
         finding: `Most ${businessType} prospects in ${city} contact 2–3 providers at once; waiting even 15 minutes drops close rates sharply.`,
-        action: 'Deploy a 24/7 AI Concierge + instant SMS follow-up that qualifies project scope, ZIP code, and urgency in under 30 seconds.',
+        action: 'Deploy a 24/7 AI Speed-to-Lead Assistant + instant SMS follow-up that qualifies project scope, ZIP code, and urgency in under 30 seconds.',
         impact: 'Higher lead-to-appointment rate without increasing ad spend',
       },
       {

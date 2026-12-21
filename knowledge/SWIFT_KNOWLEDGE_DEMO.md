@@ -51,7 +51,7 @@ Swift Ad Solutions highlights partnerships and ecosystem expertise across:
 
 ## 5. AI Growth Systems (Live on This Website)
 Swift Ad Solutions runs its own AI tools live on the website and deploys custom versions for clients:
-1. **01 / 24/7 AI Speed-to-Lead Concierge (Swifty Mascot Demo):** Responds to incoming Yelp, Google PPC, Meta, and website leads in under 30 seconds—qualifying project scope, ZIP code/city, and urgency before routing hot prospects straight to the CRM. Clients can get a custom-branded AI mascot or concierge installed on their own website.
+1. **01 / 24/7 AI Speed-to-Lead Assistant (Swifty Mascot Demo):** Responds to incoming Yelp, Google PPC, Meta, and website leads in under 30 seconds—qualifying project scope, ZIP code/city, and urgency before routing hot prospects straight to the CRM. Clients can get a custom-branded AI mascot or 24/7 AI assistant installed on their own website.
 2. **02 / Missed-Call AI Follow-Up:** Turns unanswered calls from paid ads into instant two-way SMS conversations so leads book instead of calling the next competitor.
 3. **03 / AI Reputation & Review Engine:** Automated post-service review requests and on-brand, local-SEO review responses across Yelp, Google, Houzz, and BBB.
 4. **04 / Smart Landings & CRM Attribution:** Sub-second Astro landing pages connected to a secure Mini-CRM via HMAC-SHA256 signed webhooks with AI-enriched lead summaries and UTM tracking.

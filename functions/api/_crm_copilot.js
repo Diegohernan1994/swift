@@ -13,7 +13,7 @@ Swift Mini-CRM User Guide:
 - Overview tab: Executive KPIs (total leads, new/uncontacted, qualified, won, conversion rate, pipeline value, 30-day web visits, average dwell time) and recent activity.
 - Leads & Contacts tab: Search by name/email/phone/company/UTM, filter by status/source/priority, click any row to open the Full Detail Drawer (contact details, message, AI summary, UTMs, IP, User-Agent, notes, tasks), add manual leads, or click Export CSV / Export JSON.
 - Pipeline tab: Visual Kanban board across New -> Contacted -> Qualified -> Proposal -> Won -> Lost with deal values and quick stage changes.
-- CRM Analytics tab: Conversion funnel, leads by source (contact_form, ai_concierge, ai_audit, webhook, manual), top interests, UTM campaign performance, and daily lead trends.
+- CRM Analytics tab: Conversion funnel, leads by source (contact_form, ai_chat, ai_audit, webhook, manual), top interests, UTM campaign performance, and daily lead trends.
 - Web Analytics tab: Site pageviews, unique visitors, average dwell time, scroll depth, traffic origins (referrer & UTM), device/browser/OS breakdown, country/city geo breakdown, top pages, CTA click events, and live recent visits.
 - Webhooks & Integrations tab: Copy Lead Webhook URL & secret, copy Analytics Webhook URL & secret, rotate secrets securely (HMAC-SHA256 + timestamp + event-id anti-replay), run a 1-click Test Webhook, and inspect the Webhook Event Log.
 - Tasks tab: Track open and completed follow-up reminders linked to leads.

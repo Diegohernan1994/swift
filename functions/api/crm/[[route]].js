@@ -538,7 +538,7 @@ export async function onRequest(context) {
         phone: '+1 (818) 555-0142',
         company: 'Vance Roofing Co.',
         interest: 'Yelp + AI Speed-to-Lead',
-        source: 'ai_concierge',
+        source: 'ai_chat',
         status: 'qualified',
         priority: 'hot',
         deal_value: 5500,
@@ -565,7 +565,7 @@ export async function onRequest(context) {
         utm_source: 'google',
         utm_medium: 'cpc',
         utm_campaign: 'la_remodeling_ppc',
-        message: 'AI Audit Score 68/100. Wants landing page overhaul + Google PPC + AI concierge.',
+        message: 'AI Audit Score 68/100. Wants landing page overhaul + Google PPC + 24/7 AI assistant.',
         ai_summary: 'High-ticket remodeling firm in LA. Audit flagged slow mobile page and zero instant lead follow-up.',
       },
       {
