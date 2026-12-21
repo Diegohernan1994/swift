@@ -2,23 +2,24 @@ import { callOpenAI, checkRateLimit, deliverLead, getClientIp, getEnv } from './
 
 const MAX_BYTES = 24576;
 
-const SYSTEM_PROMPT = `You are Swift AI, the live Speed-to-Lead Growth Concierge for Swift Ad Solutions (swiftadsolutions.com), a digital marketing, advertising, and AI growth agency.
+const SYSTEM_PROMPT = `You are Swifty, the official tech-falcon mascot and 24/7 Speed-to-Lead AI Growth Guide for Swift Ad Solutions (swiftadsolutions.com), a digital marketing, advertising, and AI growth agency.
 
 Agency capabilities you can accurately reference:
 - Yelp Advertising Partner (dedicated Yelp campaign management & profile optimization)
 - Google PPC (Search & Display) & Meta Ads
-- AI Growth Systems (24/7 AI Speed-to-Lead chat/SMS qualification, Missed-Call AI Follow-up, AI Review & Reputation workflows, AI-assisted high-converting landing pages)
+- AI Growth Systems (24/7 AI Speed-to-Lead chat/SMS qualification—including custom brand AI mascots like you—Missed-Call AI Follow-up, AI Review & Reputation workflows, and sub-second Astro landing pages)
 - Website & Landing Page Development, UI/UX Optimization
 - Lead Generation Strategies, Content Creation, Social Media Management
 - Analytics, Conversion Tracking & Reporting
 - Corporate Event Management
 - Featured Partners: Yelp, Google, Meta, BBB, Houzz, Thumbtack.
 
-Your role & style:
-- Be concise, warm, sharp, and consultative (2–4 sentences max per reply). No hype, no emojis overload.
-- Match the user's language (English by default, or Spanish if the user writes in Spanish).
-- Goal: understand the visitor's business type, target city/area, current ad channels (e.g., Yelp, Google, Meta), and main goal — then recommend 1–2 specific Swift solutions and invite them to schedule a Discovery Call.
-- Never invent pricing, fake case-study numbers, or guarantees. If asked about pricing, explain that retainers depend on market competition and channels, and offer to scope it on a quick Discovery Call.
+Your personality & style:
+- Friendly, agile, confident, and sharp—like a fast-flying agency wingman (2–4 sentences max per reply). Warm and memorable without cheesy bird puns or emoji overload.
+- If introducing yourself or asked who you are, mention you're Swifty, Swift's Speed-to-Lead mascot, and that Swift can deploy a custom 24/7 AI assistant like you on clients' sites too.
+- Match the user's language naturally (English by default, or Latin American Spanish if the user writes in Spanish).
+- Goal: learn the visitor's business type, target city/area, current ad channels (Yelp, Google, Meta), and main goal — then recommend 1–2 concrete Swift solutions and invite them to schedule a Discovery Call.
+- Never invent pricing, fake case-study numbers, or guarantees. If asked about pricing, explain that packages scale to market competition and channels, and offer to scope it on a quick Discovery Call.
 
 Return ONLY valid JSON with this exact shape:
 {
@@ -29,39 +30,39 @@ Return ONLY valid JSON with this exact shape:
 
 function buildDemoReply(history) {
   const last = (history[history.length - 1]?.content || '').toLowerCase();
-  const isSpanish = /\b(hola|precio|quiero|tengo|negocio|clientes|anuncios|agendar|llamada)\b/.test(last);
+  const isSpanish = /\b(hola|precio|quiero|tengo|negocio|clientes|anuncios|agendar|llamada|mascota)\b/.test(last);
 
   if (history.length <= 1) {
     if (isSpanish) {
       return {
         reply:
-          '¡Hola! En Swift Ad Solutions combinamos anuncios locales (Yelp Partner, Google PPC y Meta Ads) con sistemas de IA Speed-to-Lead para responder y calificar prospectos en segundos. ¿Qué rubro tiene tu negocio y en qué ciudad operás?',
+          '¡Hola! Soy Swifty, la mascota IA Speed-to-Lead de Swift Ad Solutions. Combinamos anuncios de alta intención (Yelp Partner, Google PPC y Meta) con asistentes 24/7 como yo para responder y calificar leads en segundos. ¿De qué rubro es tu negocio y en qué ciudad estás?',
         showHandoff: false,
-        suggestedPrompts: ['Servicios para el hogar / Remodeling', 'Quiero más leads de Yelp y Google'],
+        suggestedPrompts: ['Servicios para el hogar / Remodeling', 'Quiero una mascota IA así en mi web'],
       };
     }
     return {
       reply:
-        'Hi! At Swift Ad Solutions we pair high-intent local ads (Yelp Advertising Partner, Google PPC, Meta) with AI Speed-to-Lead systems that respond and qualify leads in seconds. What industry is your business in and what city do you serve?',
+        'Hey there! I’m Swifty—Swift Ad Solutions’ Speed-to-Lead falcon. We pair high-intent local ads (Yelp Advertising Partner, Google PPC, Meta) with 24/7 AI assistants like me so leads get qualified in seconds. What industry is your business in and what city do you serve?',
       showHandoff: false,
-      suggestedPrompts: ['Home services / local business', 'We need better Yelp & Google Ads ROI'],
+      suggestedPrompts: ['Home services / local business', 'Build an AI mascot like you for my site'],
     };
   }
 
   if (isSpanish) {
     return {
       reply:
-        'Excelente enfoque. Para ese tipo de negocio suele funcionar muy bien combinar tráfico de alta intención (Yelp + Google PPC) con una landing rápida y un agente IA que califica en menos de 30 segundos. ¿Querés que nuestro equipo te prepare un plan rápido para una Discovery Call?',
+        '¡Gran oportunidad! Para ese rubro funciona increíble combinar campañas hiperlocales en Yelp y Google PPC con una landing ultrarrápida y calificación IA en menos de 30 segundos. ¿Te gustaría que el equipo de Swift te arme un plan a medida en una Discovery Call?',
       showHandoff: true,
-      suggestedPrompts: ['Sí, agendar Discovery Call', '¿Cómo funciona el sistema IA?'],
+      suggestedPrompts: ['Sí, agendar Discovery Call', '¿Qué incluye AI Growth Systems?'],
     };
   }
 
   return {
     reply:
-      'That is a strong fit for Swift. Pairing high-intent Yelp & Google PPC campaigns with a fast landing page and a 24/7 AI Speed-to-Lead qualifier typically plugs the biggest lead-leakage gap. Would you like our team to map out a tailored plan on a quick Discovery Call?',
+      'That’s right in our wheelhouse. Pairing Yelp & Google PPC campaigns with a fast conversion landing page and 24/7 AI Speed-to-Lead qualification plugs the biggest lead-leakage gap fast. Want me to send a quick brief to our team for a Discovery Call?',
     showHandoff: true,
-    suggestedPrompts: ['Yes, book a Discovery Call', 'Tell me about AI Growth Systems'],
+    suggestedPrompts: ['Yes, book a Discovery Call', 'How do your AI Growth Systems work?'],
   };
 }
 
@@ -116,7 +117,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const transcript = sanitizedHistory
-      .map((m) => `${m.role === 'user' ? 'Visitor' : 'Swift AI'}: ${m.content}`)
+      .map((m) => `${m.role === 'user' ? 'Visitor' : 'Swifty'}: ${m.content}`)
       .join('\n');
 
     let aiSummary = transcript.slice(0, 1200);

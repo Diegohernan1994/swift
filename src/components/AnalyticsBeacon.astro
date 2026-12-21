@@ -67,8 +67,8 @@
     document.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
-      if (target.closest('#swift-ai-toggle, [data-open-swift-ai]')) {
-        sendEvent('ai_concierge_open', 'Ask Swift AI');
+      if (target.closest('#swift-ai-toggle, #swifty-teaser-open, [data-open-swift-ai]')) {
+        sendEvent('ai_concierge_open', 'Swifty AI Mascot');
       } else if (target.closest('.hero a')) {
         sendEvent('cta_click', 'Schedule Your Discovery Call');
       } else if (target.closest('.get-started, .stats a')) {

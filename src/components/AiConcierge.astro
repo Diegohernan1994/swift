@@ -1,4 +1,29 @@
-<div class="swift-ai-root" id="swift-ai-widget">
+<div class="swift-ai-root" id="swift-ai-widget" data-state="wave">
+  <!-- Dismissible Mascot Speech Bubble -->
+  <div class="swifty-teaser" id="swifty-teaser" hidden>
+    <button
+      type="button"
+      class="teaser-body"
+      id="swifty-teaser-open"
+      aria-label="Open chat with Swifty AI mascot"
+    >
+      <span class="teaser-eyebrow">
+        <span class="live-dot" aria-hidden="true"></span>
+        Swifty · AI Mascot
+      </span>
+      <span class="teaser-text">Hi! Want a 30-sec lead plan for your business?</span>
+    </button>
+    <button
+      type="button"
+      class="teaser-dismiss"
+      id="swifty-teaser-close"
+      aria-label="Dismiss greeting"
+    >
+      ×
+    </button>
+  </div>
+
+  <!-- Floating Mascot Launcher -->
   <button
     type="button"
     class="ai-launcher"
@@ -7,30 +32,195 @@
     aria-expanded="false"
     aria-controls="swift-ai-panel"
   >
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linejoin="round"
-      />
-    </svg>
-    <span>Ask Swift AI</span>
+    <span class="mascot-stage" aria-hidden="true">
+      <svg class="swifty-svg" viewBox="0 0 120 120" width="58" height="58" fill="none">
+        <defs>
+          <linearGradient id="swifty-plumage" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#8B46DC" />
+            <stop offset="0.55" stop-color="#7436BB" />
+            <stop offset="1" stop-color="#CA34FF" />
+          </linearGradient>
+          <linearGradient id="swifty-wing-grad" x1="0" y1="45" x2="40" y2="100" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#6929B0" />
+            <stop offset="1" stop-color="#B12EE6" />
+          </linearGradient>
+          <linearGradient id="swifty-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#FFC43D" />
+            <stop offset="1" stop-color="#F28500" />
+          </linearGradient>
+        </defs>
+
+        <!-- Soft ground shadow -->
+        <ellipse class="swifty-shadow" cx="60" cy="112" rx="28" ry="4.5" fill="#0d0d11" opacity="0.24" />
+
+        <!-- Left tucked wing -->
+        <g class="swifty-wing-left">
+          <path
+            d="M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z"
+            fill="url(#swifty-wing-grad)"
+          />
+        </g>
+
+        <!-- Right waving wing -->
+        <g class="swifty-wing-right">
+          <path
+            d="M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z"
+            fill="url(#swifty-wing-grad)"
+          />
+          <path
+            d="M95 68C101 64 105 68 103 75"
+            stroke="#E9C7FF"
+            stroke-width="2"
+            stroke-linecap="round"
+            opacity="0.6"
+          />
+        </g>
+
+        <!-- Tail / Body base -->
+        <path
+          d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z"
+          fill="url(#swifty-plumage)"
+        />
+
+        <!-- Aerodynamic Swift Falcon Crest Feathers -->
+        <path
+          d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z"
+          fill="#CA34FF"
+        />
+        <path
+          d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z"
+          fill="#7436BB"
+        />
+        <path
+          d="M49 15C46 19 45 24 47 29L55 28C54 22 52 18 49 15Z"
+          fill="#9A4DFF"
+        />
+
+        <!-- White Executive Chest Shield -->
+        <path
+          d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z"
+          fill="#FFFFFF"
+        />
+        <!-- Swift Bolt Badge on Chest -->
+        <path
+          d="M62 79L55 88H60L58 96L66 86H61L62 79Z"
+          fill="#7436BB"
+        />
+
+        <!-- Little Falcon Feet -->
+        <path d="M48 105L45 110M51 105L51 110" stroke="#F28500" stroke-width="2.6" stroke-linecap="round" />
+        <path d="M69 105L69 110M72 105L75 110" stroke="#F28500" stroke-width="2.6" stroke-linecap="round" />
+
+        <!-- Tech Headset Band & Ear Pod -->
+        <path
+          d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52"
+          stroke="#0D0D11"
+          stroke-width="3.2"
+          stroke-linecap="round"
+        />
+        <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+        <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+        <circle class="swifty-led" cx="91.5" cy="54" r="2.1" fill="#34D399" />
+
+        <!-- Sleek Obsidian Pilot Visor -->
+        <rect
+          x="35"
+          y="40"
+          width="50"
+          height="24"
+          rx="12"
+          fill="#0D0D11"
+          stroke="#E5D4FF"
+          stroke-width="1.6"
+        />
+        <!-- Visor top glass reflection -->
+        <path
+          d="M42 44H74"
+          stroke="#FFFFFF"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          opacity="0.22"
+        />
+
+        <!-- Normal / Blinking Eyes (tracks cursor subtly) -->
+        <g class="swifty-eyes" data-eyes>
+          <g class="swifty-blink-group">
+            <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+            <circle cx="49.8" cy="50.6" r="1.7" fill="#CA34FF" />
+            <circle cx="47.2" cy="49.8" r="1.1" fill="#FFFFFF" />
+
+            <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+            <circle cx="72.8" cy="50.6" r="1.7" fill="#CA34FF" />
+            <circle cx="70.2" cy="49.8" r="1.1" fill="#FFFFFF" />
+          </g>
+        </g>
+
+        <!-- Happy ^ ^ Eyes (shown when data-state="happy") -->
+        <g class="swifty-eyes-happy">
+          <path d="M44 53C45.8 49.2 51.2 49.2 53 53" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+          <path d="M67 53C68.8 49.2 74.2 49.2 76 53" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+        </g>
+
+        <!-- Thinking / Scanning Visor Bar (shown when data-state="thinking") -->
+        <g class="swifty-eyes-thinking">
+          <rect class="scan-bar" x="41" y="50" width="16" height="4" rx="2" fill="#CA34FF" />
+          <circle cx="48.5" cy="52" r="2.2" fill="#FFFFFF" opacity="0.7" />
+          <circle cx="71.5" cy="52" r="2.2" fill="#FFFFFF" opacity="0.7" />
+        </g>
+
+        <!-- Sculpted Falcon Beak -->
+        <path
+          d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z"
+          fill="url(#swifty-beak)"
+        />
+        <path d="M56.5 60.5H63.5" stroke="#FFE39E" stroke-width="1.2" stroke-linecap="round" opacity="0.75" />
+      </svg>
+    </span>
+    <span class="launcher-copy">
+      <strong>Swifty</strong>
+      <small>AI Guide</small>
+    </span>
   </button>
 
+  <!-- Chat Panel -->
   <section
     class="ai-panel"
     id="swift-ai-panel"
     role="dialog"
-    aria-label="Swift AI Growth Concierge"
+    aria-label="Swifty AI Growth Mascot"
     hidden
   >
     <header class="ai-panel-head">
-      <div>
-        <strong>Swift AI Concierge</strong>
-        <span>Speed-to-Lead Demo · Powered by GPT</span>
+      <div class="head-brand">
+        <div class="head-avatar" aria-hidden="true">
+          <svg class="swifty-svg mini" viewBox="0 0 120 120" width="44" height="44" fill="none">
+            <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#swifty-plumage)" />
+            <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#CA34FF" />
+            <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#7436BB" />
+            <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
+            <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.8" />
+            <g class="swifty-eyes">
+              <g class="swifty-blink-group">
+                <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+              </g>
+            </g>
+            <g class="swifty-eyes-happy">
+              <path d="M44 53C45.8 49.2 51.2 49.2 53 53" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+              <path d="M67 53C68.8 49.2 74.2 49.2 76 53" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+            </g>
+            <g class="swifty-eyes-thinking">
+              <rect class="scan-bar" x="41" y="50" width="16" height="4" rx="2" fill="#CA34FF" />
+            </g>
+            <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#swifty-beak)" />
+          </svg>
+        </div>
+        <div>
+          <strong>Swifty · AI Mascot</strong>
+          <span id="swifty-status-text">Speed-to-Lead Falcon · Live GPT</span>
+        </div>
       </div>
-      <button type="button" class="ai-close" id="swift-ai-close" aria-label="Close Swift AI">
+      <button type="button" class="ai-close" id="swift-ai-close" aria-label="Close Swifty AI">
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke="currentColor" stroke-width="2" d="m4 4 16 16M20 4 4 20" />
         </svg>
@@ -38,18 +228,29 @@
     </header>
 
     <div class="ai-messages" id="swift-ai-messages" aria-live="polite">
-      <div class="msg assistant">
-        Hi! I’m Swift AI—the same Speed-to-Lead assistant we build for clients. Tell me your business type or marketing goal and I’ll map out the fastest way to grow your leads.
+      <div class="msg-row assistant">
+        <span class="msg-avatar" aria-hidden="true">
+          <svg viewBox="0 0 120 120" width="26" height="26" fill="none">
+            <circle cx="60" cy="60" r="56" fill="#7436BB" />
+            <rect x="28" y="38" width="64" height="28" rx="14" fill="#0D0D11" />
+            <circle cx="46" cy="52" r="5.5" fill="#FFFFFF" />
+            <circle cx="74" cy="52" r="5.5" fill="#FFFFFF" />
+            <path d="M52 67H68L60 79L52 67Z" fill="#FFB020" />
+          </svg>
+        </span>
+        <div class="msg assistant">
+          Hey! I’m Swifty, Swift Ad Solutions’ Speed-to-Lead mascot. Tell me your business type and city—I’ll spot your fastest path to more Yelp, Google PPC, and AI-qualified leads!
+        </div>
       </div>
     </div>
 
     <div class="ai-chips" id="swift-ai-chips">
-      <button type="button" class="chip">Grow Yelp &amp; Google PPC leads</button>
-      <button type="button" class="chip">Install AI Speed-to-Lead on my site</button>
+      <button type="button" class="chip">Spot more Yelp &amp; Google PPC leads</button>
+      <button type="button" class="chip">Put a 24/7 AI mascot like you on my site</button>
     </div>
 
     <form class="ai-handoff" id="swift-ai-handoff" hidden>
-      <p class="handoff-title">Ready for a tailored Discovery Call?</p>
+      <div class="handoff-title">Want our team to map this on a Discovery Call?</div>
       <input name="name" required maxlength="120" placeholder="Your Name *" aria-label="Your Name" />
       <input name="email" type="email" required maxlength="254" placeholder="Work Email *" aria-label="Work Email" />
       <input name="phone" type="tel" maxlength="40" placeholder="Phone (optional)" aria-label="Phone" />
@@ -65,8 +266,8 @@
         required
         maxlength="600"
         autocomplete="off"
-        placeholder="Ask about Yelp, PPC, or AI systems…"
-        aria-label="Message Swift AI"
+        placeholder="Ask Swifty about Yelp, PPC, or AI…"
+        aria-label="Message Swifty AI"
       />
       <button type="submit" class="ai-send" aria-label="Send message">Send</button>
     </form>
@@ -74,9 +275,14 @@
 </div>
 
 <script>
+  const widgetRoot = document.querySelector<HTMLElement>('#swift-ai-widget');
   const toggleBtn = document.querySelector<HTMLButtonElement>('#swift-ai-toggle');
   const panel = document.querySelector<HTMLElement>('#swift-ai-panel');
   const closeBtn = document.querySelector<HTMLButtonElement>('#swift-ai-close');
+  const teaser = document.querySelector<HTMLElement>('#swifty-teaser');
+  const teaserOpen = document.querySelector<HTMLButtonElement>('#swifty-teaser-open');
+  const teaserClose = document.querySelector<HTMLButtonElement>('#swifty-teaser-close');
+  const statusText = document.querySelector<HTMLElement>('#swifty-status-text');
   const messagesBox = document.querySelector<HTMLElement>('#swift-ai-messages');
   const chipsBox = document.querySelector<HTMLElement>('#swift-ai-chips');
   const composer = document.querySelector<HTMLFormElement>('#swift-ai-composer');
@@ -84,14 +290,95 @@
   const sendBtn = composer?.querySelector<HTMLButtonElement>('.ai-send');
   const handoffForm = document.querySelector<HTMLFormElement>('#swift-ai-handoff');
   const handoffStatus = handoffForm?.querySelector<HTMLOutputElement>('.handoff-status');
+  const eyesGroup = document.querySelector<SVGGElement>('[data-eyes]');
 
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let busy = false;
+  let stateTimer: number | undefined;
+
+  function setMascotState(next: 'idle' | 'wave' | 'thinking' | 'happy', customStatus?: string) {
+    if (!widgetRoot) return;
+    window.clearTimeout(stateTimer);
+    widgetRoot.dataset.state = next;
+    if (statusText) {
+      if (customStatus) {
+        statusText.textContent = customStatus;
+      } else if (next === 'thinking') {
+        statusText.textContent = 'Swifty is scanning your best move…';
+      } else if (next === 'happy') {
+        statusText.textContent = 'Strategy locked · Ready to fly!';
+      } else {
+        statusText.textContent = 'Speed-to-Lead Falcon · Live GPT';
+      }
+    }
+    if (next === 'happy' || next === 'wave') {
+      stateTimer = window.setTimeout(() => {
+        if (widgetRoot.dataset.state === next) {
+          widgetRoot.dataset.state = 'idle';
+          if (statusText) statusText.textContent = 'Speed-to-Lead Falcon · Live GPT';
+        }
+      }, 2600);
+    }
+  }
+
+  // Show greeting bubble shortly after entry unless dismissed this session
+  const TEASER_KEY = 'swifty_teaser_dismissed';
+  window.setTimeout(() => {
+    try {
+      if (sessionStorage.getItem(TEASER_KEY) === '1') return;
+    } catch {
+      // ignore storage restrictions
+    }
+    if (panel?.hidden && teaser && window.innerWidth >= 340) {
+      teaser.hidden = false;
+      setMascotState('wave');
+    }
+  }, 1500);
+
+  function dismissTeaser(persist = true) {
+    if (teaser) teaser.hidden = true;
+    if (persist) {
+      try {
+        sessionStorage.setItem(TEASER_KEY, '1');
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  teaserClose?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dismissTeaser(true);
+  });
+
+  teaserOpen?.addEventListener('click', () => {
+    dismissTeaser(true);
+    openPanel();
+  });
+
+  // Subtle eye tracking on desktop when reduced motion is not requested
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (reduceMotion.matches || !eyesGroup || !toggleBtn) return;
+      const rect = toggleBtn.getBoundingClientRect();
+      if (!rect.width) return;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = Math.max(-2.4, Math.min(2.4, (e.clientX - cx) / 140));
+      const dy = Math.max(-2.0, Math.min(2.0, (e.clientY - cy) / 140));
+      eyesGroup.setAttribute('transform', `translate(${dx.toFixed(2)}, ${dy.toFixed(2)})`);
+    },
+    { passive: true }
+  );
 
   function openPanel() {
     if (!panel || !toggleBtn) return;
+    dismissTeaser(true);
     panel.hidden = false;
     toggleBtn.setAttribute('aria-expanded', 'true');
+    setMascotState('happy', 'Hey! Tell me about your business');
     input?.focus();
   }
 
@@ -99,6 +386,7 @@
     if (!panel || !toggleBtn) return;
     panel.hidden = true;
     toggleBtn.setAttribute('aria-expanded', 'false');
+    setMascotState('idle');
   }
 
   toggleBtn?.addEventListener('click', () => {
@@ -116,12 +404,67 @@
     el.addEventListener('click', openPanel);
   });
 
+  function createMiniBadge(): HTMLSpanElement {
+    const span = document.createElement('span');
+    span.className = 'msg-avatar';
+    span.setAttribute('aria-hidden', 'true');
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 120 120');
+    svg.setAttribute('width', '26');
+    svg.setAttribute('height', '26');
+
+    const bg = document.createElementNS(svgNS, 'circle');
+    bg.setAttribute('cx', '60');
+    bg.setAttribute('cy', '60');
+    bg.setAttribute('r', '56');
+    bg.setAttribute('fill', '#7436BB');
+
+    const visor = document.createElementNS(svgNS, 'rect');
+    visor.setAttribute('x', '28');
+    visor.setAttribute('y', '38');
+    visor.setAttribute('width', '64');
+    visor.setAttribute('height', '28');
+    visor.setAttribute('rx', '14');
+    visor.setAttribute('fill', '#0D0D11');
+
+    const e1 = document.createElementNS(svgNS, 'circle');
+    e1.setAttribute('cx', '46');
+    e1.setAttribute('cy', '52');
+    e1.setAttribute('r', '5.5');
+    e1.setAttribute('fill', '#FFFFFF');
+
+    const e2 = document.createElementNS(svgNS, 'circle');
+    e2.setAttribute('cx', '74');
+    e2.setAttribute('cy', '52');
+    e2.setAttribute('r', '5.5');
+    e2.setAttribute('fill', '#FFFFFF');
+
+    const beak = document.createElementNS(svgNS, 'path');
+    beak.setAttribute('d', 'M52 67H68L60 79L52 67Z');
+    beak.setAttribute('fill', '#FFB020');
+
+    svg.append(bg, visor, e1, e2, beak);
+    span.appendChild(svg);
+    return span;
+  }
+
   function appendMessage(role: 'user' | 'assistant', text: string) {
     if (!messagesBox) return;
-    const div = document.createElement('div');
-    div.className = `msg ${role}`;
-    div.textContent = text;
-    messagesBox.appendChild(div);
+    if (role === 'assistant') {
+      const row = document.createElement('div');
+      row.className = 'msg-row assistant';
+      const bubble = document.createElement('div');
+      bubble.className = 'msg assistant';
+      bubble.textContent = text;
+      row.append(createMiniBadge(), bubble);
+      messagesBox.appendChild(row);
+    } else {
+      const div = document.createElement('div');
+      div.className = 'msg user';
+      div.textContent = text;
+      messagesBox.appendChild(div);
+    }
     messagesBox.scrollTop = messagesBox.scrollHeight;
   }
 
@@ -152,10 +495,14 @@
     history.push({ role: 'user', content: clean });
     if (input) input.value = '';
 
-    const typing = document.createElement('div');
-    typing.className = 'msg assistant typing';
-    typing.textContent = 'Thinking…';
-    messagesBox?.appendChild(typing);
+    setMascotState('thinking');
+    const typingRow = document.createElement('div');
+    typingRow.className = 'msg-row assistant';
+    const typingBubble = document.createElement('div');
+    typingBubble.className = 'msg assistant typing';
+    typingBubble.textContent = 'Swifty is scouting your best strategy…';
+    typingRow.append(createMiniBadge(), typingBubble);
+    messagesBox?.appendChild(typingRow);
     if (messagesBox) messagesBox.scrollTop = messagesBox.scrollHeight;
 
     try {
@@ -165,9 +512,10 @@
         body: JSON.stringify({ action: 'chat', messages: history }),
       });
       const data = await res.json();
-      typing.remove();
+      typingRow.remove();
 
       if (res.ok && data.ok && data.reply) {
+        setMascotState('happy');
         appendMessage('assistant', data.reply);
         history.push({ role: 'assistant', content: data.reply });
         if (Array.isArray(data.suggestedPrompts) && data.suggestedPrompts.length > 0) {
@@ -177,10 +525,12 @@
           handoffForm.hidden = false;
         }
       } else {
-        appendMessage('assistant', data.error || 'Sorry, I hit a snag. Please try again or use the form below.');
+        setMascotState('idle');
+        appendMessage('assistant', data.error || 'Sorry, I hit a headwind. Please try again or use the form below.');
       }
     } catch {
-      typing.remove();
+      typingRow.remove();
+      setMascotState('idle');
       appendMessage('assistant', 'Connection issue—please try again in a moment.');
     } finally {
       busy = false;
@@ -204,6 +554,7 @@
     btn.disabled = true;
     btn.textContent = 'Sending…';
     if (handoffStatus) handoffStatus.textContent = '';
+    setMascotState('thinking', 'Delivering your brief to the Swift team…');
 
     try {
       const res = await fetch('/api/ai-chat', {
@@ -231,12 +582,15 @@
       const data = await res.json();
       if (res.ok && data.ok) {
         handoffForm.reset();
+        setMascotState('happy', 'Brief delivered · Team notified!');
         if (handoffStatus) handoffStatus.textContent = data.message || 'Sent to our team!';
-        appendMessage('assistant', data.message || 'Sent! Our team will reach out shortly.');
-      } else if (handoffStatus) {
-        handoffStatus.textContent = data.error || 'Please check your name and email.';
+        appendMessage('assistant', data.message || 'Sent! Our team has your brief and will reach out shortly.');
+      } else {
+        setMascotState('idle');
+        if (handoffStatus) handoffStatus.textContent = data.error || 'Please check your name and email.';
       }
     } catch {
+      setMascotState('idle');
       if (handoffStatus) handoffStatus.textContent = 'Could not send right now. Please try again.';
     } finally {
       btn.disabled = false;
@@ -249,39 +603,212 @@
   .swift-ai-root {
     position: fixed;
     right: 1.25rem;
-    bottom: 1.25rem;
+    bottom: 1.15rem;
     z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: .55rem;
     max-width: calc(100vw - 1.5rem);
   }
+
+  /* Greeting Speech Bubble */
+  .swifty-teaser {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: .35rem;
+    background: #0d0d11;
+    color: #fff;
+    border: 1px solid #7436bb;
+    box-shadow: 0 14px 32px rgb(0 0 0 / 28%);
+    padding: .65rem .75rem .65rem .9rem;
+    max-width: 15.5rem;
+    animation: teaser-in .35s ease-out;
+  }
+  .swifty-teaser[hidden] {
+    display: none;
+  }
+  .swifty-teaser::after {
+    content: "";
+    position: absolute;
+    right: 2.1rem;
+    bottom: -7px;
+    width: 12px;
+    height: 12px;
+    background: #0d0d11;
+    border-right: 1px solid #7436bb;
+    border-bottom: 1px solid #7436bb;
+    transform: rotate(45deg);
+  }
+  @keyframes teaser-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .teaser-body {
+    display: grid;
+    gap: .2rem;
+    text-align: left;
+    color: #fff;
+  }
+  .teaser-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #d7b4ff;
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 8px #34d399;
+  }
+  .teaser-text {
+    font-size: .86rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #f6f3fc;
+  }
+  .teaser-dismiss {
+    color: #a99ec0;
+    font-size: 1.05rem;
+    line-height: 1;
+    padding: .1rem .25rem;
+    flex: none;
+  }
+  .teaser-dismiss:hover {
+    color: #fff;
+  }
+
+  /* Mascot Launcher Button */
   .ai-launcher {
     display: inline-flex;
     align-items: center;
     gap: .55rem;
-    background: var(--purple);
+    background: #0d0d11;
     color: #fff;
-    border: 1px solid #fff3;
-    padding: .8rem 1.2rem;
-    font-size: .8125rem;
-    font-weight: 800;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
-    transition: background .2s, transform .2s;
+    border: 2px solid var(--purple);
+    border-radius: 999px;
+    padding: .28rem 1.05rem .28rem .35rem;
+    box-shadow: 0 14px 34px rgb(116 54 187 / 34%), 0 6px 16px rgb(0 0 0 / 26%);
+    transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
   }
   .ai-launcher:hover {
-    background: #5b2699;
-    transform: translateY(-2px);
+    transform: translateY(-3px);
+    border-color: #ca34ff;
+    box-shadow: 0 18px 38px rgb(116 54 187 / 46%), 0 8px 20px rgb(0 0 0 / 30%);
   }
+  .mascot-stage {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #2b1749 0%, #140d22 100%);
+    display: grid;
+    place-items: center;
+    flex: none;
+    overflow: visible;
+  }
+  .swifty-svg {
+    overflow: visible;
+    animation: swifty-float 3.4s ease-in-out infinite;
+  }
+  .swifty-svg.mini {
+    animation: swifty-float 3.8s ease-in-out infinite;
+  }
+  .launcher-copy {
+    display: grid;
+    text-align: left;
+    line-height: 1.08;
+  }
+  .launcher-copy strong {
+    font-size: .95rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #fff;
+  }
+  .launcher-copy small {
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #d7b4ff;
+  }
+
+  /* Mascot Reactive States & Animations */
+  @keyframes swifty-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3.5px); }
+  }
+  .swifty-blink-group {
+    transform-origin: 60px 52px;
+    animation: swifty-blink 4.8s infinite;
+  }
+  @keyframes swifty-blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    95% { transform: scaleY(0.1); }
+  }
+  .swifty-wing-right {
+    transform-origin: 86px 68px;
+    transition: transform .25s ease;
+  }
+  .ai-launcher:hover .swifty-wing-right,
+  .swift-ai-root[data-state="wave"] .swifty-wing-right,
+  .swift-ai-root[data-state="happy"] .swifty-wing-right {
+    animation: swifty-wave .7s ease-in-out 3;
+  }
+  @keyframes swifty-wave {
+    0%, 100% { transform: rotate(0deg); }
+    45% { transform: rotate(-22deg) translateY(-2px); }
+  }
+
+  .swifty-eyes-happy,
+  .swifty-eyes-thinking {
+    display: none;
+  }
+  .swift-ai-root[data-state="happy"] .swifty-eyes {
+    display: none;
+  }
+  .swift-ai-root[data-state="happy"] .swifty-eyes-happy {
+    display: block;
+  }
+  .swift-ai-root[data-state="thinking"] .swifty-eyes {
+    display: none;
+  }
+  .swift-ai-root[data-state="thinking"] .swifty-eyes-thinking {
+    display: block;
+  }
+  .swift-ai-root[data-state="thinking"] .scan-bar {
+    animation: visor-scan 1.05s ease-in-out infinite alternate;
+  }
+  .swift-ai-root[data-state="thinking"] .swifty-led {
+    fill: #ca34ff;
+    animation: led-pulse .6s ease-in-out infinite alternate;
+  }
+  @keyframes visor-scan {
+    from { transform: translateX(0); }
+    to { transform: translateX(22px); }
+  }
+  @keyframes led-pulse {
+    from { opacity: .35; }
+    to { opacity: 1; }
+  }
+
+  /* Chat Panel */
   .ai-panel {
     position: fixed;
     right: 1.25rem;
-    bottom: 4.85rem;
-    width: min(24rem, calc(100vw - 1.5rem));
-    max-height: min(37rem, calc(100svh - 6.5rem));
+    bottom: 5.75rem;
+    width: min(24.5rem, calc(100vw - 1.5rem));
+    max-height: min(37.5rem, calc(100svh - 7rem));
     background: #fff;
     color: #111;
     border: 1px solid #d9d2ea;
-    box-shadow: 0 20px 50px rgb(0 0 0 / 28%);
+    box-shadow: 0 22px 54px rgb(0 0 0 / 30%);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -292,12 +819,28 @@
   .ai-panel-head {
     background: #0d0d11;
     color: #fff;
-    padding: 1rem 1.15rem;
+    padding: .85rem 1.05rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: .75rem;
     border-bottom: 3px solid var(--purple);
+  }
+  .head-brand {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    min-width: 0;
+  }
+  .head-avatar {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #301a52 0%, #171026 100%);
+    border: 1.5px solid #9a4dff;
+    display: grid;
+    place-items: center;
+    flex: none;
   }
   .ai-panel-head strong {
     display: block;
@@ -307,8 +850,8 @@
   .ai-panel-head span {
     display: block;
     font-size: .72rem;
-    color: #c7a2f8;
-    margin-top: .15rem;
+    color: #d7b4ff;
+    margin-top: .12rem;
   }
   .ai-close {
     width: 2rem;
@@ -316,10 +859,12 @@
     display: grid;
     place-items: center;
     color: #fff;
+    flex: none;
   }
   .ai-close:hover {
-    color: #c7a2f8;
+    color: #d7b4ff;
   }
+
   .ai-messages {
     flex: 1;
     overflow-y: auto;
@@ -329,8 +874,22 @@
     gap: .75rem;
     background: #faf9fd;
   }
+  .ai-messages :global(.msg-row.assistant) {
+    display: flex;
+    align-items: flex-end;
+    gap: .5rem;
+    max-width: 92%;
+  }
+  .ai-messages :global(.msg-avatar) {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    margin-bottom: 2px;
+  }
   .ai-messages :global(.msg) {
-    max-width: 88%;
     padding: .75rem .9rem;
     font-size: .92rem;
     line-height: 1.45;
@@ -338,20 +897,21 @@
     word-break: break-word;
   }
   .ai-messages :global(.msg.assistant) {
-    align-self: flex-start;
     background: #fff;
     border: 1px solid #e5dff2;
     color: #15151a;
   }
   .ai-messages :global(.msg.user) {
     align-self: flex-end;
+    max-width: 86%;
     background: var(--purple);
     color: #fff;
   }
   .ai-messages :global(.msg.typing) {
-    opacity: .7;
+    opacity: .75;
     font-style: italic;
   }
+
   .ai-chips {
     display: flex;
     flex-wrap: wrap;
@@ -376,6 +936,7 @@
     background: var(--purple);
     color: #fff;
   }
+
   .ai-handoff {
     padding: .85rem 1rem;
     background: #f4effb;
@@ -416,6 +977,7 @@
   .handoff-status:empty {
     display: none;
   }
+
   .ai-composer {
     display: flex;
     border-top: 1px solid #e5dff2;
@@ -449,17 +1011,33 @@
 
   @media (max-width: 480px) {
     .swift-ai-root {
-      right: .75rem;
-      bottom: .75rem;
+      right: .65rem;
+      bottom: .65rem;
+    }
+    .mascot-stage {
+      width: 2.9rem;
+      height: 2.9rem;
+    }
+    .mascot-stage .swifty-svg {
+      width: 46px;
+      height: 46px;
     }
     .ai-launcher {
-      padding: .7rem .95rem;
-      font-size: .72rem;
+      padding: .22rem .85rem .22rem .28rem;
     }
     .ai-panel {
-      right: .75rem;
-      bottom: 4.25rem;
-      width: calc(100vw - 1.5rem);
+      right: .65rem;
+      bottom: 4.75rem;
+      width: calc(100vw - 1.3rem);
+    }
+  }
+
+  @media (max-width: 339px) {
+    .swifty-teaser {
+      display: none !important;
+    }
+    .launcher-copy small {
+      display: none;
     }
   }
 </style>
