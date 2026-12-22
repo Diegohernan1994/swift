@@ -28,10 +28,10 @@ function requireTenant(tenantId) {
 export const VALID_SHIFTS = ['morning', 'afternoon'];
 
 const DEFAULT_SALES_REPS = [
-  { key: 'rep_camila', name: 'Camila Torres', email: 'camila@swiftadsolutions.com', phone: '+1 (818) 555-0101', shift: 'morning', shift_start: 8, shift_end: 14 },
-  { key: 'rep_lucas', name: 'Lucas Morales', email: 'lucas@swiftadsolutions.com', phone: '+1 (818) 555-0102', shift: 'morning', shift_start: 8, shift_end: 14 },
-  { key: 'rep_valentina', name: 'Valentina Ruiz', email: 'valentina@swiftadsolutions.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 21 },
-  { key: 'rep_mateo', name: 'Mateo Silva', email: 'mateo@swiftadsolutions.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+  { key: 'rep_camila', oldName: 'Camila Torres', name: 'Ethan Parker', email: 'ethan@swiftadsolutions.com', phone: '+1 (818) 555-0101', shift: 'morning', shift_start: 8, shift_end: 14 },
+  { key: 'rep_lucas', oldName: 'Lucas Morales', name: 'Noah Brooks', email: 'noah@swiftadsolutions.com', phone: '+1 (818) 555-0102', shift: 'morning', shift_start: 8, shift_end: 14 },
+  { key: 'rep_valentina', oldName: 'Valentina Ruiz', name: 'Liam Carter', email: 'liam@swiftadsolutions.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+  { key: 'rep_mateo', oldName: 'Mateo Silva', name: 'Mason Hayes', email: 'mason@swiftadsolutions.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 21 },
 ];
 
 export function getCaliforniaHour(isoString) {
@@ -98,7 +98,50 @@ export async function ensureSalesTables(db, tenantId) {
           .bind(`${tid}_${r.key}`, tid, r.name, r.email, r.phone, r.shift, r.shift_start, r.shift_end, now)
       )
     );
+  } else {
+    // Migrate previously seeded Spanish names to English male names idempotently
+    await db.batch(
+      DEFAULT_SALES_REPS.flatMap((r) => [
+        db
+          .prepare('UPDATE sales_reps SET name = ?, email = ? WHERE id = ? AND tenant_id = ? AND name = ?')
+          .bind(r.name, r.email, `${tid}_${r.key}`, tid, r.oldName),
+        db
+          .prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND assigned_to = ?')
+          .bind(r.name, tid, r.oldName),
+        db
+          .prepare('UPDATE lead_call_clicks SET rep_name = ? WHERE tenant_id = ? AND rep_name = ?')
+          .bind(r.name, tid, r.oldName),
+      ])
+    );
   }
+}
+
+export async function createSalesRep(db, tenantId, data) {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
+  const name = sanitizeText(data.name || '', 120);
+  if (!name) throw new Error('Sales rep name is required.');
+  const shift = sanitizeEnum(String(data.shift || 'morning').toLowerCase(), VALID_SHIFTS, 'morning');
+  const shiftStart = Number.isFinite(Number(data.shift_start))
+    ? Math.max(0, Math.min(23, Math.trunc(Number(data.shift_start))))
+    : shift === 'morning' ? 8 : 14;
+  const shiftEnd = Number.isFinite(Number(data.shift_end))
+    ? Math.max(1, Math.min(24, Math.trunc(Number(data.shift_end))))
+    : shift === 'morning' ? 14 : 21;
+  const id = `${tid}_rep_${generateToken(8)}`;
+  const now = utcNowIso();
+  const email = sanitizeText(data.email || '', 254);
+  const phone = sanitizeText(data.phone || '', 40);
+  const active = data.active === false || data.active === 0 ? 0 : 1;
+  await db
+    .prepare(
+      `INSERT INTO sales_reps (id, tenant_id, name, email, phone, shift, shift_start, shift_end, active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(id, tid, name, email, phone, shift, shiftStart, shiftEnd, active, now)
+    .run();
+  const reps = await listSalesReps(db, tid);
+  return reps.find((r) => r.id === id) || null;
 }
 
 export async function listSalesReps(db, tenantId) {

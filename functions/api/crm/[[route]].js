@@ -15,6 +15,7 @@ import {
   countLeads,
   countUsers,
   createLead,
+  createSalesRep,
   createSession,
   createTask,
   createUser,
@@ -450,6 +451,17 @@ export async function onRequest(context) {
       reps,
       recent_clicks: recentClicks,
     });
+  }
+
+  if (method === 'POST' && route === 'team') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    try {
+      const rep = await createSalesRep(db, tid, parsed.data);
+      return jsonResponse(request, 201, { ok: true, rep });
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid sales rep.' });
+    }
   }
 
   if (method === 'PATCH' && segments[0] === 'team' && segments[1]) {

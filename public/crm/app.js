@@ -56,6 +56,8 @@
     activeTab: 'agent',
     leads: [],
     board: [],
+    reps: [],
+    chatFlow: null,
     leadPage: 1,
     leadTotal: 0,
     pageSize: 50,
@@ -1165,11 +1167,301 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  function detectChatFlowIntent(text) {
+    const q = text.trim().toLowerCase();
+    if (/^(agregar|nuevo|crear|sumar|add|create|new)\s+(un\s+|a\s+|new\s+)?(vendedor|seller|rep|sales\s*rep|asesor|agent)\b/i.test(q)) {
+      return 'create_rep';
+    }
+    if (/^(modificar|editar|cambiar|actualizar|edit|update|modify)\s+(al?\s+|un\s+|the\s+)?(vendedor|seller|rep|sales\s*rep|asesor)\b/i.test(q)) {
+      return 'update_rep';
+    }
+    if (/^(agregar|nuevo|crear|sumar|add|create|new)\s+(un\s+|a\s+|new\s+)?(lead|contacto|contact|cliente)\b/i.test(q)) {
+      return 'create_lead';
+    }
+    if (/^(modificar|editar|cambiar|actualizar|edit|update|modify)\s+(al?\s+|un\s+|el\s+|the\s+)?(lead|contacto|contact)\b/i.test(q)) {
+      return 'update_lead';
+    }
+    if (/^(agregar|crear|nueva|add|create|new)\s+(una\s+|a\s+|new\s+)?(tarea|task|recordatorio|reminder)$/i.test(q)) {
+      return 'create_task';
+    }
+    if (/^(agregar|crear|nueva|add|create|new)\s+(una\s+|a\s+|new\s+)?(nota|note)\b/i.test(q)) {
+      return 'add_note';
+    }
+    return null;
+  }
+
+  function isSkip(text) {
+    return /^(saltar|omitir|ninguno|ninguna|no|skip|none|-)$/i.test(text.trim());
+  }
+
+  function isCancel(text) {
+    return /^(cancelar|salir|stop|cancel|abort)$/i.test(text.trim());
+  }
+
+  function normalizeShift(text) {
+    const v = text.trim().toLowerCase();
+    if (/^(mañana|manana|morning|am|m)$/.test(v)) return 'morning';
+    if (/^(tarde|afternoon|pm|t)$/.test(v)) return 'afternoon';
+    return '';
+  }
+
+  function findLeadMatch(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    const pool = state.board.length ? state.board : state.leads;
+    return (
+      pool.find((l) => l.name.toLowerCase() === q || (l.email && l.email.toLowerCase() === q)) ||
+      pool.find((l) => l.name.toLowerCase().includes(q) || (l.email && l.email.toLowerCase().includes(q)) || (l.phone && l.phone.includes(q))) ||
+      null
+    );
+  }
+
+  function findRepMatch(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    return (
+      state.reps.find((r) => r.name.toLowerCase() === q) ||
+      state.reps.find((r) => r.name.toLowerCase().includes(q)) ||
+      null
+    );
+  }
+
+  function startChatFlow(type) {
+    state.chatFlow = { type, step: 0, data: {} };
+    if (type === 'create_rep') {
+      appendCopilotMsg('assistant', t('cf_rep_name') + t('cf_hint_req'), 'team', 'action');
+    } else if (type === 'update_rep') {
+      const list = state.reps.map((r) => r.name).join(', ') || '—';
+      appendCopilotMsg('assistant', t('cf_which_rep', { list }) + t('cf_hint_req'), 'team', 'action');
+    } else if (type === 'create_lead') {
+      appendCopilotMsg('assistant', t('cf_lead_name') + t('cf_hint_req'), 'leads', 'action');
+    } else if (type === 'update_lead') {
+      appendCopilotMsg('assistant', t('cf_which_lead') + t('cf_hint_req'), 'leads', 'action');
+    } else if (type === 'create_task') {
+      appendCopilotMsg('assistant', t('cf_task_title') + t('cf_hint_req'), 'tasks', 'action');
+    } else if (type === 'add_note') {
+      appendCopilotMsg('assistant', t('cf_note_lead') + t('cf_hint_req'), 'leads', 'action');
+    }
+  }
+
+  async function handleChatFlowInput(raw) {
+    const f = state.chatFlow;
+    if (!f) return false;
+    const val = raw.trim();
+    if (isCancel(val)) {
+      state.chatFlow = null;
+      appendCopilotMsg('assistant', t('cf_cancelled'), '', 'action');
+      return true;
+    }
+
+    const reply = (msg, tab = '', note = null) => appendCopilotMsg('assistant', msg, tab, 'action', note);
+    const fail = (err) => reply(t('cf_error', { error: err || '' }), '', { ok: false, label: t('cf_error', { error: err || '' }) });
+
+    if (f.type === 'create_rep') {
+      if (f.step === 0) {
+        f.data.name = val;
+        f.step = 1;
+        reply(t('cf_rep_phone', { name: f.data.name }) + t('cf_hint'));
+        return true;
+      }
+      if (f.step === 1) {
+        f.data.phone = isSkip(val) ? '' : val;
+        f.step = 2;
+        reply(t('cf_rep_shift', { name: f.data.name }) + t('cf_hint_req'));
+        return true;
+      }
+      if (f.step === 2) {
+        const sh = normalizeShift(val);
+        if (!sh) { reply(t('cf_rep_shift_invalid')); return true; }
+        f.data.shift = sh;
+        f.step = 3;
+        reply(t('cf_rep_email', { name: f.data.name }) + t('cf_hint'));
+        return true;
+      }
+      if (f.step === 3) {
+        f.data.email = isSkip(val) ? '' : val;
+        state.chatFlow = null;
+        const { res, data } = await api('/api/crm/team', { method: 'POST', body: JSON.stringify(f.data) });
+        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
+        await refreshAll();
+        const msg = t('cf_rep_created', { name: data.rep.name, shift: t(`shift_${data.rep.shift}`), phone: data.rep.phone || '—' });
+        reply(msg, 'team', { ok: true, label: msg });
+        return true;
+      }
+    }
+
+    if (f.type === 'update_rep') {
+      if (!state.reps.length) await loadTeam();
+      if (f.step === 0) {
+        const rep = findRepMatch(val);
+        if (!rep) { reply(t('cf_rep_not_found', { q: val, list: state.reps.map((r) => r.name).join(', ') })); return true; }
+        f.data.rep = rep;
+        f.step = 1;
+        reply(t('cf_rep_field', { name: rep.name }) + t('cf_hint_req'));
+        return true;
+      }
+      if (f.step === 1) {
+        const map = { phone: 'phone', telefono: 'phone', teléfono: 'phone', shift: 'shift', turno: 'shift', active: 'active', activo: 'active', email: 'email', correo: 'email', name: 'name', nombre: 'name' };
+        const field = map[val.toLowerCase()];
+        if (!field) { reply(t('cf_rep_field_invalid')); return true; }
+        f.data.field = field;
+        f.step = 2;
+        reply(t('cf_rep_val', { field: val, name: f.data.rep.name }) + t('cf_hint_req'));
+        return true;
+      }
+      if (f.step === 2) {
+        let patchVal = val;
+        if (f.data.field === 'shift') {
+          patchVal = normalizeShift(val);
+          if (!patchVal) { reply(t('cf_rep_shift_invalid')); return true; }
+        } else if (f.data.field === 'active') {
+          patchVal = /^(si|sí|yes|true|1|activo|active)$/i.test(val);
+        }
+        state.chatFlow = null;
+        const { res, data } = await api(`/api/crm/team/${f.data.rep.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ [f.data.field]: patchVal }),
+        });
+        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
+        await refreshAll();
+        const msg = t('cf_rep_updated', { name: data.rep.name, field: f.data.field, val: String(patchVal) });
+        reply(msg, 'team', { ok: true, label: msg });
+        return true;
+      }
+    }
+
+    if (f.type === 'create_lead') {
+      if (f.step === 0) { f.data.name = val; f.step = 1; reply(t('cf_lead_phone', { name: f.data.name }) + t('cf_hint')); return true; }
+      if (f.step === 1) { f.data.phone = isSkip(val) ? '' : val; f.step = 2; reply(t('cf_lead_email', { name: f.data.name }) + t('cf_hint')); return true; }
+      if (f.step === 2) { f.data.email = isSkip(val) ? '' : val; f.step = 3; reply(t('cf_lead_company', { name: f.data.name }) + t('cf_hint')); return true; }
+      if (f.step === 3) { f.data.company = isSkip(val) ? '' : val; f.step = 4; reply(t('cf_lead_interest', { name: f.data.name }) + t('cf_hint')); return true; }
+      if (f.step === 4) { f.data.interest = isSkip(val) ? 'Discovery Call' : val; f.step = 5; reply(t('cf_lead_value', { name: f.data.name }) + t('cf_hint')); return true; }
+      if (f.step === 5) {
+        f.data.deal_value = isSkip(val) ? 0 : Math.max(0, Number(val.replace(/[^\d.]/g, '')) || 0);
+        state.chatFlow = null;
+        const { res, data } = await api('/api/crm/leads', { method: 'POST', body: JSON.stringify(f.data) });
+        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
+        await refreshAll();
+        const msg = t('cf_lead_created', { name: data.lead.name, score: data.lead.lead_score ?? 0, rep: data.lead.assigned_to || '—' });
+        reply(msg, 'leads', { ok: true, label: msg });
+        return true;
+      }
+    }
+
+    if (f.type === 'update_lead') {
+      if (f.step === 0) {
+        const lead = findLeadMatch(val);
+        if (!lead) { reply(t('cf_lead_not_found', { q: val })); return true; }
+        f.data.lead = lead;
+        f.step = 1;
+        reply(t('cf_lead_field', { name: lead.name }) + t('cf_hint_req'));
+        return true;
+      }
+      if (f.step === 1) {
+        const map = {
+          status: 'status', estado: 'status',
+          priority: 'priority', prioridad: 'priority',
+          deal_value: 'deal_value', valor: 'deal_value', value: 'deal_value',
+          assigned_to: 'assigned_to', asignado: 'assigned_to', vendedor: 'assigned_to',
+          phone: 'phone', telefono: 'phone', teléfono: 'phone',
+          email: 'email', correo: 'email',
+          company: 'company', empresa: 'company',
+        };
+        const field = map[val.toLowerCase()];
+        if (!field) { reply(t('cf_lead_field_invalid')); return true; }
+        f.data.field = field;
+        f.step = 2;
+        reply(t('cf_lead_val', { field: val, name: f.data.lead.name }) + t('cf_hint_req'));
+        return true;
+      }
+      if (f.step === 2) {
+        let patchVal = val;
+        if (f.data.field === 'status') {
+          const sm = { new: 'new', nuevo: 'new', contacted: 'contacted', contactado: 'contacted', qualified: 'qualified', calificado: 'qualified', proposal: 'proposal', propuesta: 'proposal', won: 'won', ganado: 'won', lost: 'lost', perdido: 'lost' };
+          patchVal = sm[val.toLowerCase()] || val.toLowerCase();
+        } else if (f.data.field === 'priority') {
+          const pm = { hot: 'hot', caliente: 'hot', warm: 'warm', tibio: 'warm', cold: 'cold', frio: 'cold', frío: 'cold' };
+          patchVal = pm[val.toLowerCase()] || val.toLowerCase();
+        } else if (f.data.field === 'deal_value') {
+          patchVal = Math.max(0, Number(val.replace(/[^\d.]/g, '')) || 0);
+        }
+        state.chatFlow = null;
+        const { res, data } = await api(`/api/crm/leads/${f.data.lead.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ [f.data.field]: patchVal }),
+        });
+        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
+        await refreshAll();
+        const msg = t('cf_lead_updated', { name: data.lead.name, field: f.data.field, val: String(patchVal) });
+        reply(msg, 'leads', { ok: true, label: msg });
+        return true;
+      }
+    }
+
+    if (f.type === 'create_task') {
+      if (f.step === 0) { f.data.title = val; f.step = 1; reply(t('cf_task_lead') + t('cf_hint')); return true; }
+      if (f.step === 1) {
+        if (!isSkip(val)) {
+          const lead = findLeadMatch(val);
+          if (lead) f.data.lead_id = lead.id;
+        }
+        f.step = 2;
+        reply(t('cf_task_due') + t('cf_hint'));
+        return true;
+      }
+      if (f.step === 2) {
+        f.data.due_date = isSkip(val) ? '' : val;
+        state.chatFlow = null;
+        const { res, data } = await api('/api/crm/tasks', { method: 'POST', body: JSON.stringify(f.data) });
+        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
+        await refreshAll();
+        const msg = t('cf_task_created', { title: data.task.title });
+        reply(msg, 'tasks', { ok: true, label: msg });
+        return true;
+      }
+    }
+
+    if (f.type === 'add_note') {
+      if (f.step === 0) {
+        const lead = findLeadMatch(val);
+        if (!lead) { reply(t('cf_lead_not_found', { q: val })); return true; }
+        f.data.lead = lead;
+        f.step = 1;
+        reply(t('cf_note_body', { name: lead.name }) + t('cf_hint_req'));
+        return true;
+      }
+      if (f.step === 1) {
+        state.chatFlow = null;
+        const { res, data } = await api(`/api/crm/leads/${f.data.lead.id}/notes`, {
+          method: 'POST',
+          body: JSON.stringify({ body: val }),
+        });
+        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
+        await refreshAll();
+        const msg = t('cf_note_added', { name: f.data.lead.name });
+        reply(msg, 'leads', { ok: true, label: msg });
+        return true;
+      }
+    }
+
+    state.chatFlow = null;
+    return false;
+  }
+
   async function askCopilot(question) {
     const clean = question.trim();
     if (!clean) return;
     appendCopilotMsg('user', clean);
     $('#copilot-input').value = '';
+    if (state.chatFlow) {
+      await handleChatFlowInput(clean);
+      return;
+    }
+    const intent = detectChatFlowIntent(clean);
+    if (intent) {
+      startChatFlow(intent);
+      return;
+    }
     const { res, data } = await api('/api/crm/copilot/chat', {
       method: 'POST',
       body: JSON.stringify({ question: clean, history: state.copilotHistory }),
@@ -1307,6 +1599,7 @@
   async function loadTeam() {
     const { data } = await api('/api/crm/team');
     if (!data?.ok) return;
+    state.reps = data.reps || [];
     const clock = $('#team-clock-label');
     if (clock) {
       clock.textContent = t('team_clock_fmt', { hour: String(data.california_hour ?? 0).padStart(2, '0') });
