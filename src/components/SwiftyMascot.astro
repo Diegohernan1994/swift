@@ -175,7 +175,7 @@
           <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
           <circle class="swifty-led" cx="91.5" cy="54" r="2.1" fill="#34D399" />
           <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.6" />
-          <g class="swifty-eyes">
+          <g class="swifty-eyes" data-eyes>
             <g class="swifty-blink-group">
               <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
               <circle cx="49.8" cy="50.6" r="1.7" fill="#CA34FF" />
@@ -405,7 +405,8 @@
   const whyAiTitle = document.querySelector<HTMLElement>('#why-ai-title');
   const whyAiList = document.querySelector<HTMLUListElement>('#why-ai-list');
   const whyAiCtaBtn = document.querySelector<HTMLButtonElement>('#why-ai-cta-btn');
-  const eyesGroup = document.querySelector<SVGGElement>('[data-eyes]');
+  const eyesGroups = Array.from(document.querySelectorAll<SVGGElement>('[data-eyes]'));
+  const trackingSvgs = Array.from(document.querySelectorAll<SVGSVGElement>('.mascot-stage .swifty-svg, .askb__hero-mascot .swifty-svg'));
 
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let spanish = false;
@@ -595,17 +596,70 @@
     openPanel();
   });
 
-  // Subtle eye tracking on desktop
+  // Smooth cursor-following eyes + gentle head tilt/lean (respects reduced motion)
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let pointerX = window.innerWidth / 2;
+  let pointerY = window.innerHeight / 2;
+  let hasPointer = false;
+  let rafId = 0;
+
+  const trackState = trackingSvgs.map(() => ({ ex: 0, ey: 0, rx: 0, tx: 0, ty: 0 }));
+
+  function stepMascotTracking() {
+    rafId = 0;
+    if (reduceMotion.matches || !hasPointer) return;
+    let keepGoing = false;
+
+    trackingSvgs.forEach((svg, i) => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const rawX = pointerX - cx;
+      const rawY = pointerY - cy;
+
+      const targetEx = Math.max(-3.6, Math.min(3.6, rawX / 95));
+      const targetEy = Math.max(-2.6, Math.min(2.6, rawY / 95));
+      const targetTx = Math.max(-5, Math.min(5, rawX / 110));
+      const targetTy = Math.max(-4, Math.min(4, rawY / 110));
+      const targetRx = Math.max(-10, Math.min(10, rawX / 65));
+
+      const s = trackState[i];
+      s.ex += (targetEx - s.ex) * 0.16;
+      s.ey += (targetEy - s.ey) * 0.16;
+      s.tx += (targetTx - s.tx) * 0.12;
+      s.ty += (targetTy - s.ty) * 0.12;
+      s.rx += (targetRx - s.rx) * 0.12;
+
+      const eyes = eyesGroups[i];
+      if (eyes) {
+        eyes.setAttribute('transform', `translate(${s.ex.toFixed(2)}, ${s.ey.toFixed(2)})`);
+      }
+      svg.style.transform = `translate(${s.tx.toFixed(2)}px, ${s.ty.toFixed(2)}px) rotate(${s.rx.toFixed(2)}deg)`;
+
+      if (
+        Math.abs(targetEx - s.ex) > 0.04 ||
+        Math.abs(targetEy - s.ey) > 0.04 ||
+        Math.abs(targetTx - s.tx) > 0.04 ||
+        Math.abs(targetRx - s.rx) > 0.04
+      ) {
+        keepGoing = true;
+      }
+    });
+
+    if (keepGoing) {
+      rafId = window.requestAnimationFrame(stepMascotTracking);
+    }
+  }
+
   window.addEventListener(
     'pointermove',
     (e) => {
-      if (reduceMotion.matches || !eyesGroup || !toggleBtn) return;
-      const rect = toggleBtn.getBoundingClientRect();
-      if (!rect.width) return;
-      const dx = Math.max(-2.4, Math.min(2.4, (e.clientX - (rect.left + rect.width / 2)) / 140));
-      const dy = Math.max(-2.0, Math.min(2.0, (e.clientY - (rect.top + rect.height / 2)) / 140));
-      eyesGroup.setAttribute('transform', `translate(${dx.toFixed(2)}, ${dy.toFixed(2)})`);
+      if (reduceMotion.matches || e.pointerType === 'touch') return;
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      hasPointer = true;
+      if (!rafId) rafId = window.requestAnimationFrame(stepMascotTracking);
     },
     { passive: true }
   );
