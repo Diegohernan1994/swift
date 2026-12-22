@@ -32,6 +32,7 @@
   };
   const kanbanPrefs = loadKanbanPrefs();
   const TAB_TITLE_KEYS = {
+    agent: 'nav_agent',
     overview: 'nav_overview',
     leads: 'nav_leads',
     pipeline: 'nav_pipeline',
@@ -51,7 +52,7 @@
     setupAllowed: false,
     csrfToken: '',
     voiceMode: 'browser',
-    activeTab: 'overview',
+    activeTab: 'agent',
     leads: [],
     board: [],
     leadPage: 1,
@@ -895,12 +896,8 @@
   // ---------- Internal CRM Copilot & Hybrid Voice ----------
 
   $('#open-copilot-top').addEventListener('click', () => {
-    $('#copilot-panel').hidden = !$('#copilot-panel').hidden;
-    if (!$('#copilot-panel').hidden) $('#copilot-input').focus();
-  });
-  $('#copilot-close').addEventListener('click', () => {
-    $('#copilot-panel').hidden = true;
-    window.speechSynthesis?.cancel();
+    switchTab('agent');
+    $('#copilot-input')?.focus();
   });
 
   async function speakText(text, localOnly = false) {

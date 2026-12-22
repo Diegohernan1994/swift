@@ -3,12 +3,12 @@
     en: {
       // Auth
       auth_pill_login: 'Secure Agency CRM',
-      auth_title_login: 'Sign in to Swift Mini-CRM',
-      auth_sub_login: 'Access leads, pipeline, site analytics, webhooks, and your AI voice copilot.',
+      auth_title_login: 'Sign in to Swift CRM',
+      auth_sub_login: 'Open Agente Swift, leads, pipeline, site analytics, and webhooks.',
       auth_btn_login: 'Sign In',
       auth_pill_setup: 'First-Time Setup',
       auth_title_setup: 'Create Your Admin Account',
-      auth_sub_setup: 'Set up your Swift Mini-CRM admin credentials (min. 12-character password).',
+      auth_sub_setup: 'Set up your Swift CRM admin credentials (min. 12-character password).',
       auth_btn_setup: 'Create Admin & Enter',
       label_fullname: 'Full Name',
       label_username: 'Username',
@@ -23,6 +23,7 @@
       local_answer: 'Local response',
 
       // Nav & Topbar
+      nav_agent: 'Agente Swift',
       nav_overview: 'Overview',
       nav_leads: 'Leads & Contacts',
       nav_pipeline: 'Pipeline Kanban',
@@ -33,7 +34,7 @@
       btn_sign_out: 'Sign Out',
       btn_menu: 'Menu',
       btn_refresh: 'Refresh',
-      btn_open_copilot: 'Swift AI Copilot · Voice',
+      btn_open_copilot: 'Agente Swift',
 
       // Overview
       empty_title: 'Your CRM is clean and ready.',
@@ -203,25 +204,25 @@
       label_msg_notes: 'Message / Notes',
       btn_create_lead: 'Create Lead',
 
-      // Copilot
-      copilot_title: 'Swift CRM Copilot',
-      copilot_sub_hybrid: 'CRM-Only Support · Hybrid OpenAI + Browser Voice',
-      copilot_sub_browser: 'CRM-Only Support · Browser Voice Guide',
+      // Agente Swift
+      copilot_title: 'Agente Swift',
+      copilot_sub_hybrid: 'Swift CRM · AI Mascot & Voice Guide',
+      copilot_sub_browser: 'Swift CRM · AI Mascot & Voice Guide',
       copilot_autospeak: 'Auto-Speak',
       copilot_welcome:
-        'Hi — I’m your internal Swift Mini-CRM Copilot. Ask about metrics, visits or how to use the CRM. To look up a contact, type “Find” followed by their name, company or email.',
+        'Hi — I’m Agente Swift. Ask about your metrics, visits, or how to use any CRM tab. To look up a contact, type “Find” followed by their name, company, or email.',
       copilot_chip_1: 'Executive CRM briefing',
       copilot_chip_2: 'Which leads are hottest right now?',
       copilot_chip_3: 'Site visits & dwell time analytics',
       copilot_chip_4: 'Guide: how do I connect a webhook?',
-      copilot_ph: 'Ask about leads, visits, or CRM guide…',
+      copilot_ph: 'Ask Agente Swift about leads, visits, or CRM…',
       btn_mic: 'Mic',
       btn_stop: 'Stop',
       btn_listening: 'Listening…',
       btn_ask: 'Ask',
       btn_listen: 'Listen',
       btn_open_tab: 'Open {tab} →',
-      copilot_err: 'Could not reach Copilot.',
+      copilot_err: 'Could not reach Agente Swift.',
       copilot_no_voice: 'Voice input is not supported in this browser. Type your question below.',
       kb_stages_label: 'Columns:',
       kb_fields_label: 'Card modules:',
@@ -232,12 +233,12 @@
     es: {
       // Auth
       auth_pill_login: 'CRM Seguro de Agencia',
-      auth_title_login: 'Ingresá a Swift Mini-CRM',
-      auth_sub_login: 'Accedé a tus leads, pipeline, analíticas web, webhooks y tu copilot de IA por voz.',
+      auth_title_login: 'Ingresá a Swift CRM',
+      auth_sub_login: 'Accedé a Agente Swift, leads, pipeline, analíticas web y webhooks.',
       auth_btn_login: 'Iniciar Sesión',
       auth_pill_setup: 'Configuración Inicial',
       auth_title_setup: 'Creá tu Cuenta de Admin',
-      auth_sub_setup: 'Configurá las credenciales de administrador de Swift Mini-CRM (contraseña de mínimo 12 caracteres).',
+      auth_sub_setup: 'Configurá las credenciales de administrador de Swift CRM (contraseña de mínimo 12 caracteres).',
       auth_btn_setup: 'Crear Admin y Entrar',
       label_fullname: 'Nombre Completo',
       label_username: 'Usuario',
@@ -252,6 +253,7 @@
       local_answer: 'Respuesta local',
 
       // Nav & Topbar
+      nav_agent: 'Agente Swift',
       nav_overview: 'Resumen',
       nav_leads: 'Leads y Contactos',
       nav_pipeline: 'Pipeline Kanban',
@@ -262,7 +264,7 @@
       btn_sign_out: 'Cerrar Sesión',
       btn_menu: 'Menú',
       btn_refresh: 'Actualizar',
-      btn_open_copilot: 'Swift AI Copilot · Voz',
+      btn_open_copilot: 'Agente Swift',
 
       // Overview
       empty_title: 'Tu CRM está limpio y listo.',
@@ -432,25 +434,25 @@
       label_msg_notes: 'Mensaje / Notas',
       btn_create_lead: 'Crear Lead',
 
-      // Copilot
-      copilot_title: 'Swift CRM Copilot',
-      copilot_sub_hybrid: 'Soporte del CRM · Voz Híbrida OpenAI + Navegador',
-      copilot_sub_browser: 'Soporte del CRM · Guía por Voz del Navegador',
+      // Agente Swift
+      copilot_title: 'Agente Swift',
+      copilot_sub_hybrid: 'Swift CRM · Mascota IA y Guía por Voz',
+      copilot_sub_browser: 'Swift CRM · Mascota IA y Guía por Voz',
       copilot_autospeak: 'Leer en voz alta',
       copilot_welcome:
-        '¡Hola! Soy tu Copilot interno de Swift Mini-CRM. Podés consultar métricas, visitas y cómo usar el CRM. Para ver una ficha, escribí “Buscar” seguido del nombre, empresa o correo.',
+        '¡Hola! Soy Agente Swift. Preguntame por métricas, visitas o cómo usar cualquier pestaña del CRM. Para ver una ficha, escribí “Buscar” seguido del nombre, empresa o correo.',
       copilot_chip_1: 'Resumen ejecutivo del CRM',
       copilot_chip_2: '¿Cuáles son los leads más calientes?',
       copilot_chip_3: 'Analíticas de visitas y permanencia',
       copilot_chip_4: 'Guía: ¿cómo conecto el webhook?',
-      copilot_ph: 'Preguntá por leads, visitas o guía del CRM…',
+      copilot_ph: 'Preguntale a Agente Swift por leads, visitas o el CRM…',
       btn_mic: 'Voz',
       btn_stop: 'Parar',
       btn_listening: 'Escuchando…',
       btn_ask: 'Enviar',
       btn_listen: 'Escuchar',
       btn_open_tab: 'Abrir {tab} →',
-      copilot_err: 'No se pudo conectar con el Copilot.',
+      copilot_err: 'No se pudo conectar con Agente Swift.',
       copilot_no_voice: 'Este navegador no soporta dictado por voz. Escribí tu consulta abajo.',
       kb_stages_label: 'Columnas:',
       kb_fields_label: 'Módulos en tarjeta:',
