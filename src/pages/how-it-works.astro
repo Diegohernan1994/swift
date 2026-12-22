@@ -1,0 +1,670 @@
+---
+import '../styles/global.css';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How Swift AI Desk Works | Interactive Demo</title>
+    <link rel="icon" type="image/jpeg" href="/media/cropped-swift-512-192x192.jpg" />
+    <meta name="description" content="Interactive visual walkthrough showing how Swifty and Swift AI Desk answer visitors 24/7, score leads, assign active shifts, and give business owners total control." />
+  </head>
+  <body class="demo-body">
+    <header class="demo-header">
+      <a href="/" class="demo-brand" aria-label="Swift Ad Solutions home">
+        <img src="/media/swift.svg" alt="Swift Ad Solutions" width="132" height="36" />
+        <span class="demo-pill">AI Desk</span>
+      </a>
+      <nav class="demo-nav">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="es">ES</button>
+        </div>
+        <a href="/" class="nav-link" data-t="nav_site">Website</a>
+        <a href="/crm/" class="nav-cta" data-t="nav_desk">Open AI Desk</a>
+      </nav>
+    </header>
+
+    <main class="demo-main">
+      <section class="demo-hero">
+        <span class="eyebrow" data-t="eyebrow">Interactive 60-Second Walkthrough</span>
+        <h1 data-t="hero_title">See how <em>Swift AI Desk</em> turns a visitor into a closed deal</h1>
+        <p class="hero-sub" data-t="hero_sub">
+          Not a complicated CRM like GoHighLevel. Click any step below—or press Simulate a Lead—to watch Swifty guide an inquiry from the website straight to the owner.
+        </p>
+
+        <div class="controls-bar">
+          <button type="button" class="btn-sim" id="sim-play">
+            <span class="btn-sim-icon" aria-hidden="true">▶</span>
+            <span id="sim-play-label" data-t="btn_simulate">Simulate a Lead</span>
+          </button>
+          <button type="button" class="btn-ghost" id="sim-prev" data-t="btn_prev">← Prev</button>
+          <button type="button" class="btn-ghost" id="sim-next" data-t="btn_next">Next →</button>
+          <button type="button" class="btn-ghost" id="sim-reset" data-t="btn_reset">Reset</button>
+
+          <div class="scenario-switch" role="group" aria-label="Lead scenario">
+            <button type="button" class="scen-btn active" data-scenario="chat" data-t="scen_chat">Swifty Chat Lead</button>
+            <button type="button" class="scen-btn" data-scenario="form" data-t="scen_form">Website Form Lead</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISUAL FLOW TRACK WITH FLYING SWIFTY -->
+      <section class="flow-stage" aria-label="Interactive flow diagram">
+        <div class="flow-track">
+          <div class="track-line" aria-hidden="true">
+            <div class="track-fill" id="track-fill"></div>
+          </div>
+
+          <!-- Flying Swifty character -->
+          <div class="flying-swifty" id="flying-swifty" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="66" height="66" fill="none">
+              <defs>
+                <linearGradient id="fs-plum" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#8B46DC" />
+                  <stop offset="0.55" stop-color="#7436BB" />
+                  <stop offset="1" stop-color="#CA34FF" />
+                </linearGradient>
+                <linearGradient id="fs-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#FFC43D" />
+                  <stop offset="1" stop-color="#F28500" />
+                </linearGradient>
+              </defs>
+              <g class="fs-float">
+                <path class="fs-wing-l" d="M32 61C16 65 10 86 18 92C25 98 33 87 37 78Z" fill="url(#fs-plum)" />
+                <path class="fs-wing-r" d="M86 62C101 62 107 49 111 56C115 65 106 82 86 82Z" fill="url(#fs-plum)" />
+                <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#fs-plum)" />
+                <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#CA34FF" />
+                <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#7436BB" />
+                <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
+                <path d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#7436BB" />
+                <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#C497FF" stroke-width="3.2" stroke-linecap="round" />
+                <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+                <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+                <circle class="fs-led" cx="91.5" cy="54" r="2.2" fill="#34D399" />
+                <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.6" />
+                <g class="fs-eyes">
+                  <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                  <circle cx="49.8" cy="50.8" r="2.1" fill="#CA34FF" />
+                  <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                  <circle cx="72.8" cy="50.8" r="2.1" fill="#CA34FF" />
+                </g>
+                <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#fs-beak)" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="nodes-grid" id="nodes-grid">
+            <button type="button" class="flow-node active" data-step="0">
+              <span class="node-num">1</span>
+              <span class="node-label" data-t="s1_short">Visitor Arrives</span>
+            </button>
+            <button type="button" class="flow-node" data-step="1">
+              <span class="node-num">2</span>
+              <span class="node-label" data-t="s2_short">Swifty Greets</span>
+            </button>
+            <button type="button" class="flow-node" data-step="2">
+              <span class="node-num">3</span>
+              <span class="node-label" data-t="s3_short">Auto Score</span>
+            </button>
+            <button type="button" class="flow-node" data-step="3">
+              <span class="node-num">4</span>
+              <span class="node-label" data-t="s4_short">Shift + Email</span>
+            </button>
+            <button type="button" class="flow-node" data-step="4">
+              <span class="node-num">5</span>
+              <span class="node-label" data-t="s5_short">1-Click Call</span>
+            </button>
+            <button type="button" class="flow-node" data-step="5">
+              <span class="node-num">6</span>
+              <span class="node-label" data-t="s6_short">Owner Control</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- LIVE SPOTLIGHT CARD -->
+        <article class="spotlight-card" id="spotlight-card" aria-live="polite">
+          <div class="spot-left">
+            <span class="spot-badge" id="spot-badge">STEP 1 OF 6</span>
+            <h2 id="spot-title">A potential customer lands on your website</h2>
+            <p id="spot-desc"></p>
+            <div class="spot-bullets" id="spot-bullets"></div>
+          </div>
+          <div class="spot-right" id="spot-preview"></div>
+        </article>
+      </section>
+
+      <section class="demo-bottom">
+        <div class="bottom-card">
+          <div>
+            <h3 data-t="cta_title">Ready to try it for real?</h3>
+            <p data-t="cta_sub">Open Swift AI Desk to chat with Swift Agent by text or voice—and remember, it always asks for approval before changing anything.</p>
+          </div>
+          <div class="bottom-actions">
+            <a href="/crm/" class="btn-sim" data-t="nav_desk">Open AI Desk</a>
+            <a href="/" class="btn-ghost" data-t="nav_site">Website</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const COPY = {
+        en: {
+          nav_site: 'Website',
+          nav_desk: 'Open AI Desk',
+          eyebrow: 'Interactive 60-Second Walkthrough',
+          hero_title: 'See how <em>Swift AI Desk</em> turns a visitor into a closed deal',
+          hero_sub: 'Not a complicated CRM like GoHighLevel. Click any step below—or press Simulate a Lead—to watch Swifty guide an inquiry from the website straight to the owner.',
+          btn_simulate: 'Simulate a Lead',
+          btn_pause: 'Pause',
+          btn_prev: '← Prev',
+          btn_next: 'Next →',
+          btn_reset: 'Reset',
+          scen_chat: 'Swifty Chat Lead',
+          scen_form: 'Website Form Lead',
+          s1_short: 'Visitor Arrives',
+          s2_short: 'Swifty Greets',
+          s3_short: 'Auto Score',
+          s4_short: 'Shift + Email',
+          s5_short: '1-Click Call',
+          s6_short: 'Owner Control',
+          cta_title: 'Ready to try it for real?',
+          cta_sub: 'Open Swift AI Desk to chat with Swift Agent by text or voice—and remember, it always asks for approval before changing anything.',
+          step_of: (i: number) => `STEP ${i + 1} OF 6`,
+          steps: (scen: 'chat' | 'form') => {
+            const isForm = scen === 'form';
+            return [
+              {
+                title: isForm ? 'A prospect lands on the website at 10:15 AM' : 'A prospect lands on the website at 10:15 AM',
+                desc: 'Instead of losing them to a slow callback, your website welcomes them right away—whether they click Swifty or scroll to the contact form.',
+                bullets: ['Works 24/7, even nights & weekends', 'Zero waiting for someone to reply', 'Tracks where the visitor came from'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot g"></span><span>swift.gdtwo.com · Live Visit</span></div>
+                    <div class="mock-row"><strong>Visitor:</strong> <span>John Miller (Miller Roofing)</span></div>
+                    <div class="mock-row"><strong>Origin:</strong> <span>Google Search · Mobile</span></div>
+                    <div class="mock-row"><strong>Time:</strong> <span>10:15 AM PT</span></div>
+                    <div class="mock-chip">${isForm ? 'Scrolled to Contact Form' : 'Clicked Swifty bubble'}</div>
+                  </div>`,
+              },
+              {
+                title: isForm ? 'Fills out the contact form in seconds' : 'Swifty answers 24/7 & captures details',
+                desc: isForm
+                  ? 'The visitor shares their name, phone, email, company, and what service they need—no complicated menus.'
+                  : 'Swifty answers strictly using Swift’s approved info, never invents pricing, and invites the visitor to leave their details right inside the chat.',
+                bullets: isForm
+                  ? ['Captures phone, email, company & message', 'Stops spam automatically', 'Sends straight into Swift AI Desk']
+                  : ['Answers in seconds by text or voice', 'Only talks about Swift’s real services', 'Sends a clean summary to your team'],
+                preview: isForm
+                  ? `<div class="mock-box">
+                      <div class="mock-head"><span class="dot p"></span><span>Contact Form Submitted</span></div>
+                      <div class="mock-row"><strong>Name:</strong> <span>John Miller</span></div>
+                      <div class="mock-row"><strong>Phone:</strong> <span>+1 (818) 555-0199</span></div>
+                      <div class="mock-row"><strong>Company:</strong> <span>Miller Roofing</span></div>
+                      <div class="mock-quote">“We need more local leads from Google Ads and Yelp this quarter.”</div>
+                    </div>`
+                  : `<div class="mock-box">
+                      <div class="mock-head"><span class="dot p"></span><span>Swifty · Live Chat</span></div>
+                      <div class="m-msg u">Can you help my roofing company get more calls?</div>
+                      <div class="m-msg b">Yes! We pair Yelp & Google Ads with instant 24/7 follow-up. Want to leave your phone for a quick call?</div>
+                      <div class="m-msg u">John Miller · +1 (818) 555-0199 · john@millerroofing.com</div>
+                    </div>`,
+              },
+              {
+                title: isForm ? 'Automatically scored 80/100 · HOT' : 'Automatically scored 75/100 · HOT',
+                desc: 'Every new inquiry is scored automatically so your team knows immediately who to call first—no guesswork.',
+                bullets: ['70–100 = HOT (call right away)', '45–69 = WARM (follow up soon)', 'You can always change priority manually'],
+                preview: `
+                  <div class="mock-box score-mock">
+                    <div class="score-big">${isForm ? '80' : '75'}<span>/100</span></div>
+                    <div class="hot-tag">HOT · TOP PRIORITY</div>
+                    <div class="pill-list">
+                      <span>Email +15</span>
+                      <span>Phone +25</span>
+                      <span>${isForm ? 'Company +10' : 'Swifty Chat +20'}</span>
+                      <span>${isForm ? 'Form +15' : 'Summary +15'}</span>
+                      ${isForm ? '<span>Message +15</span>' : ''}
+                    </div>
+                  </div>`,
+              },
+              {
+                title: 'Assigned to the active shift + Email sent',
+                desc: 'The system checks who is currently on shift (Morning 8 AM–2 PM or Afternoon 2 PM–9 PM PT), skips anyone inactive on vacation, and emails both the owner and the rep.',
+                bullets: ['Evenly splits leads among active reps', 'Skips vacation / sick-leave reps automatically', 'Sends email alert to Owner + Assigned Rep'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot g"></span><span>Auto-Assigned · Morning Shift</span></div>
+                    <div class="rep-line"><strong>Ethan Parker</strong><span class="on-tag">ON SHIFT</span></div>
+                    <div class="mock-row"><strong>Line:</strong> <span>+1 (818) 555-0101</span></div>
+                    <div class="mock-row"><strong>Skipped:</strong> <span>Noah Brooks (Inactive)</span></div>
+                    <div class="email-sent">✉ Email sent to Owner &amp; Ethan Parker</div>
+                  </div>`,
+              },
+              {
+                title: '1-Click Call with full tracking',
+                desc: 'Ethan taps the lead’s phone number right inside Swift AI Desk to dial immediately. Every click logs who clicked and the exact time—and clears the 1-hour red alert.',
+                bullets: ['Dial directly from any lead row or card', 'Tracks total clicks & exact time (PT)', 'Clears the “>1 hour overdue” warning'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot p"></span><span>Call Tracking Active</span></div>
+                    <div class="call-btn-mock">☎ +1 (818) 555-0199</div>
+                    <div class="mock-row"><strong>Status:</strong> <span class="ok-txt">1 call click logged ✓</span></div>
+                    <div class="mock-row"><strong>Rep line:</strong> <span>+1 (818) 555-0101</span></div>
+                    <div class="mock-row"><strong>Time:</strong> <span>10:18 AM PT (3 min response!)</span></div>
+                  </div>`,
+              },
+              {
+                title: 'Total control for the owner—just chat or speak',
+                desc: 'The business owner never has to hunt through menus. Just ask Swift Agent by text or voice to check leads, pause a rep, create a task, or draft a reply—and it always asks for approval before saving.',
+                bullets: ['Ask anything by text or microphone', 'Always confirms before saving, editing, or deleting', 'Built-in Support tab with screenshot uploads'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot g"></span><span>Swift Agent · Voice &amp; Text</span></div>
+                    <div class="m-msg u">“Did Ethan call John Miller?”</div>
+                    <div class="m-msg b">Yes! Ethan clicked to call John Miller at 10:18 AM PT (3 minutes after inquiry). Score: ${isForm ? '80' : '75'}/100 HOT.</div>
+                    <div class="mock-chip ok">✓ Always asks confirmation before any change</div>
+                  </div>`,
+              },
+            ];
+          },
+        },
+        es: {
+          nav_site: 'Sitio Web',
+          nav_desk: 'Abrir AI Desk',
+          eyebrow: 'Recorrido Interactivo de 60 Segundos',
+          hero_title: 'Mirá cómo <em>Swift AI Desk</em> convierte una visita en una venta',
+          hero_sub: 'No es un CRM complejo como GoHighLevel. Hacé clic en cada paso —o tocá Simular un lead— para ver cómo Swifty lleva una consulta desde la web directo al control del dueño.',
+          btn_simulate: 'Simular un lead',
+          btn_pause: 'Pausar',
+          btn_prev: '← Anterior',
+          btn_next: 'Siguiente →',
+          btn_reset: 'Reiniciar',
+          scen_chat: 'Lead por Chat Swifty',
+          scen_form: 'Lead por Formulario',
+          s1_short: 'Llega Visita',
+          s2_short: 'Swifty Atiende',
+          s3_short: 'Score Auto',
+          s4_short: 'Turno + Email',
+          s5_short: 'Llamada 1 Clic',
+          s6_short: 'Control Dueño',
+          cta_title: '¿Querés probarlo en vivo?',
+          cta_sub: 'Abrí Swift AI Desk para hablar con el agente por texto o voz — siempre pide confirmación antes de guardar o cambiar algo.',
+          step_of: (i: number) => `PASO ${i + 1} DE 6`,
+          steps: (scen: 'chat' | 'form') => {
+            const isForm = scen === 'form';
+            return [
+              {
+                title: 'Un cliente potencial entra al sitio a las 10:15 AM',
+                desc: 'En vez de perderlo por responder tarde, la web lo recibe al instante — ya sea que toque a Swifty o complete el formulario.',
+                bullets: ['Funciona 24/7, noches y fines de semana', 'Cero espera para recibir respuesta', 'Registra de dónde llegó la visita'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot g"></span><span>swift.gdtwo.com · Visita en vivo</span></div>
+                    <div class="mock-row"><strong>Visitante:</strong> <span>John Miller (Miller Roofing)</span></div>
+                    <div class="mock-row"><strong>Origen:</strong> <span>Google Search · Celular</span></div>
+                    <div class="mock-row"><strong>Hora:</strong> <span>10:15 AM PT</span></div>
+                    <div class="mock-chip">${isForm ? 'Bajó al formulario de contacto' : 'Tocó la burbuja de Swifty'}</div>
+                  </div>`,
+              },
+              {
+                title: isForm ? 'Completa el formulario en segundos' : 'Swifty responde 24/7 y capta sus datos',
+                desc: isForm
+                  ? 'El visitante deja su nombre, teléfono, correo, empresa y qué servicio busca — sin menús complicados.'
+                  : 'Swifty responde solo con la info oficial aprobada de Swift, no inventa precios e invita a dejar los datos dentro del mismo chat.',
+                bullets: isForm
+                  ? ['Capta teléfono, correo, empresa y mensaje', 'Bloquea spam automáticamente', 'Llega directo a Swift AI Desk']
+                  : ['Responde en segundos por texto o voz', 'Solo habla de los servicios reales de Swift', 'Envía un resumen limpio al equipo'],
+                preview: isForm
+                  ? `<div class="mock-box">
+                      <div class="mock-head"><span class="dot p"></span><span>Formulario Enviado</span></div>
+                      <div class="mock-row"><strong>Nombre:</strong> <span>John Miller</span></div>
+                      <div class="mock-row"><strong>Teléfono:</strong> <span>+1 (818) 555-0199</span></div>
+                      <div class="mock-row"><strong>Empresa:</strong> <span>Miller Roofing</span></div>
+                      <div class="mock-quote">“Necesitamos más clientes locales desde Google Ads y Yelp este trimestre.”</div>
+                    </div>`
+                  : `<div class="mock-box">
+                      <div class="mock-head"><span class="dot p"></span><span>Swifty · Chat en vivo</span></div>
+                      <div class="m-msg u">¿Pueden ayudar a mi empresa de techos a recibir más llamadas?</div>
+                      <div class="m-msg b">¡Sí! Combinamos Yelp y Google Ads con seguimiento 24/7. ¿Me dejás tu teléfono para llamarte?</div>
+                      <div class="m-msg u">John Miller · +1 (818) 555-0199 · john@millerroofing.com</div>
+                    </div>`,
+              },
+              {
+                title: isForm ? 'Puntaje automático: 80/100 · CALIENTE' : 'Puntaje automático: 75/100 · CALIENTE',
+                desc: 'Cada consulta nueva recibe un puntaje real para que el equipo sepa a quién llamar primero sin adivinar.',
+                bullets: ['70–100 = CALIENTE (prioridad máxima)', '45–69 = TIBIO (seguimiento)', 'Siempre se puede ajustar manualmente'],
+                preview: `
+                  <div class="mock-box score-mock">
+                    <div class="score-big">${isForm ? '80' : '75'}<span>/100</span></div>
+                    <div class="hot-tag">CALIENTE · PRIORIDAD ALTA</div>
+                    <div class="pill-list">
+                      <span>Correo +15</span>
+                      <span>Teléfono +25</span>
+                      <span>${isForm ? 'Empresa +10' : 'Chat Swifty +20'}</span>
+                      <span>${isForm ? 'Formulario +15' : 'Resumen +15'}</span>
+                      ${isForm ? '<span>Mensaje +15</span>' : ''}
+                    </div>
+                  </div>`,
+              },
+              {
+                title: 'Asignado al turno activo + Aviso por email',
+                desc: 'Revisa quién está activo en el turno (Mañana 8–14 h o Tarde 14–21 h PT), saltea a quien esté de vacaciones/inactivo y envía aviso al dueño y al vendedor.',
+                bullets: ['Reparte parejo entre vendedores activos', 'Ignora vendedores en pausa / vacaciones', 'Avisa por correo al Dueño y al Vendedor'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot g"></span><span>Asignado · Turno Mañana</span></div>
+                    <div class="rep-line"><strong>Ethan Parker</strong><span class="on-tag">EN TURNO</span></div>
+                    <div class="mock-row"><strong>Línea:</strong> <span>+1 (818) 555-0101</span></div>
+                    <div class="mock-row"><strong>Salteado:</strong> <span>Noah Brooks (Inactivo)</span></div>
+                    <div class="email-sent">✉ Email enviado al Dueño y a Ethan Parker</div>
+                  </div>`,
+              },
+              {
+                title: 'Llamada en 1 clic con registro completo',
+                desc: 'Ethan toca el número desde Swift AI Desk y llama al instante. Cada clic registra quién llamó y la hora exacta — y quita la alerta roja de más de 1 hora.',
+                bullets: ['Llamá directo desde la tabla o ficha', 'Registra clics y hora exacta (PT)', 'Quita la alerta roja “>1 hora atrasado”'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot p"></span><span>Registro de llamada activo</span></div>
+                    <div class="call-btn-mock">☎ +1 (818) 555-0199</div>
+                    <div class="mock-row"><strong>Estado:</strong> <span class="ok-txt">1 clic registrado ✓</span></div>
+                    <div class="mock-row"><strong>Línea rep:</strong> <span>+1 (818) 555-0101</span></div>
+                    <div class="mock-row"><strong>Hora:</strong> <span>10:18 AM PT (¡3 min de respuesta!)</span></div>
+                  </div>`,
+              },
+              {
+                title: 'Control total para el dueño — por texto o voz',
+                desc: 'El dueño no tiene que buscar menús. Solo le pregunta a Swift Agent si llamaron a un lead, pausa un vendedor o pide un resumen — y siempre pide aprobación antes de guardar.',
+                bullets: ['Consultá todo hablando o escribiendo', 'Siempre pide confirmación antes de cambiar datos', 'Pestaña de Soporte con subida de capturas'],
+                preview: `
+                  <div class="mock-box">
+                    <div class="mock-head"><span class="dot g"></span><span>Swift Agent · Voz y Texto</span></div>
+                    <div class="m-msg u">“¿Ethan ya llamó a John Miller?”</div>
+                    <div class="m-msg b">¡Sí! Ethan hizo clic para llamar a John Miller a las 10:18 AM PT (3 minutos después de la consulta). Score: ${isForm ? '80' : '75'}/100 CALIENTE.</div>
+                    <div class="mock-chip ok">✓ Siempre pide confirmación antes de guardar</div>
+                  </div>`,
+              },
+            ];
+          },
+        },
+      };
+
+      let lang: 'en' | 'es' = 'en';
+      let scenario: 'chat' | 'form' = 'chat';
+      let step = 0;
+      let timer: number | null = null;
+
+      const nodes = Array.from(document.querySelectorAll<HTMLButtonElement>('.flow-node'));
+      const fill = document.getElementById('track-fill') as HTMLElement;
+      const swifty = document.getElementById('flying-swifty') as HTMLElement;
+      const playBtn = document.getElementById('sim-play') as HTMLButtonElement;
+      const playLabel = document.getElementById('sim-play-label') as HTMLElement;
+
+      function applyLang() {
+        const dict = COPY[lang];
+        document.documentElement.lang = lang === 'es' ? 'es-419' : 'en';
+        document.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => {
+          const key = el.getAttribute('data-t') as keyof typeof dict | null;
+          if (!key || !(key in dict)) return;
+          const val = dict[key];
+          if (typeof val !== 'string') return;
+          if (key === 'hero_title') el.innerHTML = val;
+          else el.textContent = val;
+        });
+        playLabel.textContent = timer ? dict.btn_pause : dict.btn_simulate;
+        document.querySelectorAll<HTMLButtonElement>('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+        renderStep();
+      }
+
+      function renderStep() {
+        const dict = COPY[lang];
+        const data = dict.steps(scenario)[step];
+        nodes.forEach((n, i) => {
+          n.classList.toggle('active', i === step);
+          n.classList.toggle('done', i < step);
+        });
+        const pct = (step / 5) * 100;
+        fill.style.width = `${pct}%`;
+        swifty.style.left = `calc(${pct}%)`;
+        swifty.classList.remove('hop');
+        void swifty.offsetWidth;
+        swifty.classList.add('hop');
+
+        (document.getElementById('spot-badge') as HTMLElement).textContent = dict.step_of(step);
+        (document.getElementById('spot-title') as HTMLElement).textContent = data.title;
+        (document.getElementById('spot-desc') as HTMLElement).textContent = data.desc;
+        (document.getElementById('spot-bullets') as HTMLElement).innerHTML = data.bullets.map((b) => `<span>✓ ${b}</span>`).join('');
+        (document.getElementById('spot-preview') as HTMLElement).innerHTML = data.preview;
+      }
+
+      function stopSim() {
+        if (timer !== null) {
+          window.clearInterval(timer);
+          timer = null;
+        }
+        playLabel.textContent = COPY[lang].btn_simulate;
+        const icon = playBtn.querySelector('.btn-sim-icon');
+        if (icon) icon.textContent = '▶';
+      }
+
+      function startSim() {
+        if (timer !== null) {
+          stopSim();
+          return;
+        }
+        if (step === 5) step = 0;
+        renderStep();
+        playLabel.textContent = COPY[lang].btn_pause;
+        const icon = playBtn.querySelector('.btn-sim-icon');
+        if (icon) icon.textContent = '⏸';
+        timer = window.setInterval(() => {
+          if (step >= 5) {
+            stopSim();
+            return;
+          }
+          step++;
+          renderStep();
+        }, 2800);
+      }
+
+      nodes.forEach((btn) => btn.addEventListener('click', () => {
+        stopSim();
+        step = Number(btn.dataset.step || 0);
+        renderStep();
+      }));
+
+      playBtn.addEventListener('click', startSim);
+      document.getElementById('sim-prev')?.addEventListener('click', () => { stopSim(); step = Math.max(0, step - 1); renderStep(); });
+      document.getElementById('sim-next')?.addEventListener('click', () => { stopSim(); step = Math.min(5, step + 1); renderStep(); });
+      document.getElementById('sim-reset')?.addEventListener('click', () => { stopSim(); step = 0; renderStep(); });
+
+      document.querySelectorAll<HTMLButtonElement>('.lang-btn').forEach((btn) => btn.addEventListener('click', () => {
+        lang = btn.dataset.lang === 'es' ? 'es' : 'en';
+        applyLang();
+      }));
+
+      document.querySelectorAll<HTMLButtonElement>('.scen-btn').forEach((btn) => btn.addEventListener('click', () => {
+        scenario = btn.dataset.scenario === 'form' ? 'form' : 'chat';
+        document.querySelectorAll<HTMLButtonElement>('.scen-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderStep();
+      }));
+
+      applyLang();
+    </script>
+
+    <style is:global>
+      .demo-body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 75% 8%, #2e1754 0%, #151220 38%, #0d0d11 80%);
+        color: #f6f3ff;
+        font-family: "League Spartan", system-ui, sans-serif;
+      }
+      .demo-header {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 1.25rem 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        border-bottom: 1px solid #ffffff14;
+      }
+      .demo-brand { display: flex; align-items: center; gap: .75rem; }
+      .demo-brand img { width: 120px; height: auto; }
+      .demo-pill {
+        background: #7436bb38; border: 1px solid #ca34ff77; color: #e6caff;
+        padding: .25rem .65rem; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+      }
+      .demo-nav { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+      .lang-toggle { display: inline-flex; border: 1px solid #ffffff26; border-radius: 8px; overflow: hidden; }
+      .lang-btn {
+        background: transparent; color: #c7c1dc; padding: .4rem .7rem; font-size: .75rem; font-weight: 800; letter-spacing: .08em;
+      }
+      .lang-btn.active { background: #7436bb; color: #fff; }
+      .nav-link { color: #d8d3e8; font-weight: 700; font-size: .9rem; }
+      .nav-link:hover { color: #fff; }
+      .nav-cta {
+        background: #7436bb; color: #fff; padding: .58rem 1rem; border-radius: 8px; font-size: .82rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+      }
+
+      .demo-main { max-width: 1180px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; display: grid; gap: 2.2rem; }
+      .demo-hero { text-align: center; display: grid; gap: .9rem; justify-items: center; }
+      .eyebrow {
+        font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #d4a6ff;
+        background: #7436bb2a; border: 1px solid #ca34ff55; padding: .35rem .85rem; border-radius: 999px;
+      }
+      .demo-hero h1 { font-size: clamp(2.1rem, 4.6vw, 3.6rem); line-height: 1.02; font-weight: 800; max-width: 18ch; }
+      .demo-hero em { font-style: normal; color: #cf9eff; }
+      .hero-sub { max-width: 62ch; color: #c8c2dc; font-size: 1.08rem; line-height: 1.48; }
+
+      .controls-bar { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; align-items: center; margin-top: .7rem; }
+      .btn-sim {
+        display: inline-flex; align-items: center; gap: .45rem;
+        background: linear-gradient(120deg, #7436bb, #a83dff); color: #fff;
+        padding: .78rem 1.35rem; border-radius: 10px; font-weight: 800; font-size: .92rem; letter-spacing: .05em; text-transform: uppercase;
+        box-shadow: 0 10px 28px #7436bb55; transition: transform .15s;
+      }
+      .btn-sim:hover { transform: translateY(-2px); }
+      .btn-ghost {
+        background: #ffffff0e; border: 1px solid #ffffff26; color: #f3eeff;
+        padding: .72rem 1rem; border-radius: 10px; font-weight: 700; font-size: .86rem;
+      }
+      .btn-ghost:hover { border-color: #ca34ff; color: #fff; }
+      .scenario-switch { display: inline-flex; border: 1px solid #ffffff24; border-radius: 10px; overflow: hidden; margin-left: .4rem; }
+      .scen-btn { background: transparent; color: #c7c1dc; padding: .68rem .9rem; font-size: .8rem; font-weight: 700; }
+      .scen-btn.active { background: #2c1e45; color: #f0dbff; }
+
+      /* Track */
+      .flow-stage { display: grid; gap: 1.6rem; }
+      .flow-track { position: relative; padding: 4.8rem 1.2rem 1rem; }
+      .track-line {
+        position: absolute; left: 8%; right: 8%; top: 6.25rem; height: 4px;
+        background: #ffffff1f; border-radius: 99px; overflow: hidden;
+      }
+      .track-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7436bb, #ca34ff); transition: width .55s cubic-bezier(.22,1,.36,1); }
+      .flying-swifty {
+        position: absolute; top: 0.25rem; left: 0%;
+        transform: translateX(-50%);
+        margin-left: 8%;
+        width: 66px; height: 66px;
+        transition: left .55s cubic-bezier(.22,1,.36,1);
+        filter: drop-shadow(0 10px 18px #7436bb88);
+        pointer-events: none;
+      }
+      .flying-swifty.hop { animation: fs-hop .5s ease-out; }
+      .fs-float { animation: fs-bob 2.8s ease-in-out infinite; transform-origin: 60px 66px; }
+      .fs-wing-r { animation: fs-wave 1.8s ease-in-out infinite; transform-origin: 86px 72px; }
+      .fs-eyes { animation: fs-blink 4.2s ease-in-out infinite; transform-origin: 60px 52px; }
+      @keyframes fs-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+      @keyframes fs-hop { 0% { transform: translateX(-50%) scale(1); } 45% { transform: translateX(-50%) translateY(-10px) scale(1.08); } 100% { transform: translateX(-50%) scale(1); } }
+      @keyframes fs-wave { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-16deg); } }
+      @keyframes fs-blink { 0%,45%,49%,100% { transform: scaleY(1); } 47% { transform: scaleY(.12); } }
+
+      .nodes-grid {
+        position: relative; z-index: 2;
+        display: grid; grid-template-columns: repeat(6, 1fr); gap: .6rem;
+      }
+      .flow-node {
+        display: grid; justify-items: center; gap: .5rem; text-align: center;
+        color: #bdb7d1; padding: .2rem;
+      }
+      .node-num {
+        width: 3rem; height: 3rem; border-radius: 50%;
+        display: grid; place-items: center; font-weight: 800; font-size: 1.05rem;
+        background: #1d192b; border: 2px solid #ffffff2b; color: #dcd6ef;
+        transition: all .25s ease;
+      }
+      .flow-node.done .node-num { background: #4a237c; border-color: #b47cff; color: #fff; }
+      .flow-node.active .node-num {
+        background: linear-gradient(135deg, #7436bb, #ca34ff); border-color: #fff; color: #fff;
+        transform: scale(1.14); box-shadow: 0 0 24px #ca34ff88;
+      }
+      .node-label { font-size: .88rem; font-weight: 700; }
+      .flow-node.active .node-label { color: #fff; }
+
+      /* Spotlight */
+      .spotlight-card {
+        background: #181425; border: 1px solid #ffffff1c; border-top: 4px solid #ca34ff;
+        border-radius: 18px; padding: 2rem; display: grid; grid-template-columns: 1.15fr .85fr; gap: 2rem;
+        box-shadow: 0 20px 60px #00000055; align-items: center;
+      }
+      .spot-badge { font-size: .74rem; font-weight: 800; letter-spacing: .14em; color: #d5a9ff; }
+      .spot-left h2 { font-size: clamp(1.5rem, 2.8vw, 2.15rem); line-height: 1.08; margin: .45rem 0 .75rem; color: #fff; }
+      .spot-left p { color: #cbc5de; font-size: 1.02rem; line-height: 1.5; margin-bottom: 1rem; }
+      .spot-bullets { display: grid; gap: .45rem; }
+      .spot-bullets span { font-size: .92rem; color: #e8e2fa; font-weight: 600; }
+
+      .mock-box {
+        background: #0f0d16; border: 1px solid #ffffff1a; border-radius: 14px; padding: 1.2rem; display: grid; gap: .6rem;
+      }
+      .mock-head { display: flex; align-items: center; gap: .5rem; font-size: .76rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #cbbfe6; border-bottom: 1px solid #ffffff14; padding-bottom: .5rem; }
+      .dot { width: 9px; height: 9px; border-radius: 50%; }
+      .dot.g { background: #34d399; }
+      .dot.p { background: #ca34ff; }
+      .mock-row { display: flex; justify-content: space-between; gap: .75rem; font-size: .88rem; color: #dfd9f2; }
+      .mock-row strong { color: #9f96ba; font-weight: 700; }
+      .mock-quote { background: #1e1930; border-left: 3px solid #ca34ff; padding: .6rem .75rem; font-size: .88rem; border-radius: 6px; color: #f2ecff; }
+      .mock-chip { background: #7436bb30; border: 1px solid #7436bb88; color: #e3c8ff; padding: .42rem .75rem; border-radius: 8px; font-size: .8rem; font-weight: 700; text-align: center; }
+      .mock-chip.ok { background: #12402d; border-color: #27a36f; color: #aef5d0; }
+      .m-msg { padding: .55rem .8rem; border-radius: 10px; font-size: .86rem; line-height: 1.38; max-width: 92%; }
+      .m-msg.u { background: #7436bb; color: #fff; justify-self: end; }
+      .m-msg.b { background: #231e33; color: #f1ecff; border: 1px solid #ffffff18; justify-self: start; }
+
+      .score-mock { text-align: center; justify-items: center; }
+      .score-big { font-size: 3.4rem; font-weight: 800; color: #fff; line-height: 1; }
+      .score-big span { font-size: 1.25rem; color: #aba3c6; }
+      .hot-tag { background: #ff446b28; border: 1px solid #ff5d80; color: #ffb3c4; padding: .3rem .8rem; border-radius: 999px; font-size: .78rem; font-weight: 800; letter-spacing: .08em; }
+      .pill-list { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin-top: .35rem; }
+      .pill-list span { background: #2a1e42; border: 1px solid #7436bb88; color: #e6d1ff; padding: .28rem .6rem; border-radius: 6px; font-size: .76rem; font-weight: 700; }
+
+      .rep-line { display: flex; justify-content: space-between; align-items: center; font-size: 1.02rem; }
+      .on-tag { background: #134a33; color: #7ef2ba; font-size: .7rem; font-weight: 800; padding: .2rem .55rem; border-radius: 999px; }
+      .email-sent { background: #1e2845; border: 1px solid #5376d6; color: #c7d9ff; padding: .48rem .75rem; border-radius: 8px; font-size: .82rem; font-weight: 700; text-align: center; }
+      .call-btn-mock { background: #7436bb; color: #fff; padding: .65rem 1rem; border-radius: 9px; font-weight: 800; font-size: 1.02rem; text-align: center; }
+      .ok-txt { color: #6ef0b4; font-weight: 800; }
+
+      .bottom-card {
+        background: linear-gradient(120deg, #211635, #14111d); border: 1px solid #7436bb66;
+        border-radius: 16px; padding: 1.6rem 2rem; display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+      }
+      .bottom-card h3 { font-size: 1.45rem; margin-bottom: .3rem; }
+      .bottom-card p { color: #c8c2dc; max-width: 56ch; }
+      .bottom-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+
+      @media (max-width: 860px) {
+        .spotlight-card { grid-template-columns: 1fr; padding: 1.35rem; }
+        .flying-swifty, .track-line { display: none; }
+        .flow-track { padding: 0; }
+        .nodes-grid { grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+      }
+      @media (max-width: 520px) {
+        .nodes-grid { grid-template-columns: repeat(2, 1fr); }
+        .scenario-switch { margin-left: 0; }
+      }
+    </style>
+  </body>
+</html>
