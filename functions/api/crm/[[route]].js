@@ -9,7 +9,7 @@
  *  - POST /api/crm/webhook/analytics/*  (HMAC-SHA256 + timestamp + event-id anti-replay)
  */
 
-import { askCrmCopilot, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import { askCrmCopilot, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
 import {
   addLeadNote,
   countLeads,
@@ -415,6 +415,17 @@ export async function onRequest(context) {
     }
   }
 
+  if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'draft') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const lead = await getLead(db, tid, segments[1]);
+    if (!lead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+    const channel = parsed.data.channel === 'sms' ? 'sms' : 'email';
+    const lang = parsed.data.lang === 'es' ? 'es' : 'en';
+    const draft = await draftFirstResponse(db, env, tid, lead, channel, lang);
+    return jsonResponse(request, 200, { ok: true, ...draft });
+  }
+
   // Tasks
   if (method === 'GET' && route === 'tasks') {
     return jsonResponse(request, 200, { ok: true, tasks: await listTasks(db, tid) });
@@ -513,7 +524,42 @@ export async function onRequest(context) {
     const q = String(parsed.data.question || '').trim();
     if (!q) return jsonResponse(request, 400, { ok: false, error: 'Question is required.' });
     const result = await askCrmCopilot(db, env, tid, q, parsed.data.history || []);
-    return jsonResponse(request, 200, { ok: true, ...result });
+    let executedAction = null;
+    if (result.action?.type === 'create_task') {
+      try {
+        let leadId = '';
+        if (result.action.lead_name) {
+          const matches = await listLeads(db, tid, { identity: result.action.lead_name, limit: 2 });
+          if (matches.length === 1) leadId = matches[0].id;
+        }
+        const task = await createTask(db, tid, {
+          title: result.action.title,
+          lead_id: leadId,
+          due_date: result.action.due_date || '',
+          assignee: session.full_name || session.username,
+        });
+        executedAction = { ok: true, type: 'create_task', task_id: task.id, title: task.title };
+      } catch (err) {
+        executedAction = { ok: false, type: 'create_task', error: err?.message || 'Task creation failed.' };
+      }
+    } else if (result.action?.type === 'update_lead_status') {
+      try {
+        const matches = await listLeads(db, tid, { identity: result.action.lead_name, limit: 5 });
+        if (matches.length === 1) {
+          const updated = await updateLead(db, tid, matches[0].id, { status: result.action.status });
+          executedAction = updated
+            ? { ok: true, type: 'update_lead_status', lead_id: updated.id, name: updated.name, status: updated.status }
+            : { ok: false, type: 'update_lead_status', error: 'Lead not found.' };
+        } else if (matches.length === 0) {
+          executedAction = { ok: false, type: 'update_lead_status', error: `No lead found matching "${result.action.lead_name}".` };
+        } else {
+          executedAction = { ok: false, type: 'update_lead_status', error: `Multiple leads match "${result.action.lead_name}". Please specify the full name or email.` };
+        }
+      } catch (err) {
+        executedAction = { ok: false, type: 'update_lead_status', error: err?.message || 'Stage update failed.' };
+      }
+    }
+    return jsonResponse(request, 200, { ok: true, ...result, executedAction });
   }
 
   if (method === 'POST' && route === 'copilot/transcribe') {

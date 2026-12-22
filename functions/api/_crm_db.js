@@ -154,22 +154,109 @@ function sourceKey(value) {
   return value === 'ai_concierge' ? 'ai_chat' : value;
 }
 
+const OVERDUE_MS = 60 * 60 * 1000;
+const SOURCE_SCORES = {
+  ai_audit: 20,
+  ai_chat: 18,
+  contact_form: 12,
+  webhook: 10,
+  manual: 8,
+};
+
+export function computeLeadScore(row) {
+  let score = 0;
+  const reasons = [];
+  const has = (v) => typeof v === 'string' && v.trim().length > 0;
+  if (has(row.email)) {
+    score += 15;
+    reasons.push('email');
+  }
+  if (has(row.phone)) {
+    score += 20;
+    reasons.push('phone');
+  }
+  if (has(row.company)) {
+    score += 10;
+    reasons.push('company');
+  }
+  if (has(row.city)) {
+    score += 5;
+    reasons.push('city');
+  }
+  if (has(row.website)) {
+    score += 10;
+    reasons.push('website');
+  }
+  const src = sourceKey(row.source || 'contact_form');
+  const srcPts = SOURCE_SCORES[src] || 8;
+  score += srcPts;
+  reasons.push(`src_${src}`);
+  const msgLen = (row.message || '').trim().length;
+  const sumLen = (row.ai_summary || '').trim().length;
+  if (msgLen >= 30 || sumLen >= 30) {
+    score += 10;
+    reasons.push('details');
+  }
+  if (has(row.utm_source) || has(row.utm_campaign)) {
+    score += 5;
+    reasons.push('utm');
+  }
+  if (Number(row.deal_value || 0) > 0) {
+    score += 5;
+    reasons.push('value');
+  }
+  score = Math.max(0, Math.min(100, score));
+  const grade = score >= 70 ? 'hot' : score >= 45 ? 'warm' : 'cold';
+  return { score, grade, reasons };
+}
+
+function isLeadOverdue(row) {
+  if (!row || row.status !== 'new' || row.first_contacted_at) return false;
+  const createdMs = Date.parse(row.created_at || '');
+  if (!Number.isFinite(createdMs)) return false;
+  return Date.now() - createdMs >= OVERDUE_MS;
+}
+
+function enrichLead(row) {
+  if (!row) return row;
+  const src = sourceKey(row.source);
+  const scored = computeLeadScore({ ...row, source: src });
+  return {
+    ...row,
+    source: src,
+    lead_score: scored.score,
+    score_grade: scored.grade,
+    score_reasons: scored.reasons,
+    is_overdue: isLeadOverdue(row),
+  };
+}
+
 export async function createLead(db, tenantId, data) {
   const tid = requireTenant(tenantId);
   const id = generateToken(10);
   const now = utcNowIso();
   const source = sanitizeEnum(sourceKey(data.source) || 'contact_form', VALID_SOURCES, 'webhook');
   const status = sanitizeEnum(data.status || 'new', VALID_LEAD_STATUSES, 'new');
-  const priority = sanitizeEnum(
-    data.priority || (source === 'ai_chat' || source === 'ai_audit' ? 'hot' : 'warm'),
-    VALID_PRIORITIES,
-    'warm'
-  );
   const dealVal = Math.max(0, Math.min(Number(data.deal_value || 0) || 0, 10_000_000));
-  const qualJson =
+  const scored = computeLeadScore({
+    email: data.email || '',
+    phone: data.phone || '',
+    company: data.company || '',
+    city: data.city || '',
+    website: data.website || '',
+    source,
+    message: data.message || '',
+    ai_summary: data.ai_summary || '',
+    utm_source: data.utm_source || '',
+    utm_campaign: data.utm_campaign || '',
+    deal_value: dealVal,
+  });
+  const priority = sanitizeEnum(data.priority || scored.grade, VALID_PRIORITIES, scored.grade);
+  const baseQual =
     typeof data.ai_qualification === 'object' && data.ai_qualification !== null
-      ? JSON.stringify(data.ai_qualification).slice(0, 4000)
-      : sanitizeText(data.ai_qualification || '{}', 4000);
+      ? { ...data.ai_qualification, score: scored.score, grade: scored.grade, reasons: scored.reasons }
+      : { score: scored.score, grade: scored.grade, reasons: scored.reasons };
+  const qualJson = JSON.stringify(baseQual).slice(0, 4000);
 
   await db
     .prepare(
@@ -262,11 +349,13 @@ export async function listLeads(db, tenantId, filters = {}) {
   const { condition, params } = leadQuery(tenantId, filters);
   const limit = Math.min(1000, Math.max(1, Math.trunc(Number(filters.limit) || 200)));
   const offset = Math.max(0, Math.trunc(Number(filters.offset) || 0));
-  const columns = filters.compact ? 'id, name, company, source, interest, status, priority, deal_value, created_at' : '*';
+  const columns = filters.compact
+    ? 'id, name, email, phone, company, city, website, message, ai_summary, utm_source, utm_campaign, source, interest, status, priority, deal_value, first_contacted_at, created_at'
+    : '*';
   const { results } = await db.prepare(
     `SELECT ${columns} FROM leads WHERE ${condition} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
   ).bind(...params, limit, offset).all();
-  return results.map(row => ({ ...row, source: sourceKey(row.source) }));
+  return results.map(enrichLead);
 }
 
 // The rowid cursor keeps new inserts from shifting subsequent batches.
@@ -308,7 +397,8 @@ export async function getLead(db, tenantId, leadId) {
     )
     .bind(leadId, tid)
     .all();
-  return { ...lead, notes: notes || [], tasks: tasks || [] };
+  const enriched = enrichLead(lead);
+  return { ...enriched, notes: notes || [], tasks: tasks || [] };
 }
 
 export async function updateLead(db, tenantId, leadId, patch) {
@@ -481,7 +571,8 @@ export async function recordVisit(db, tenantId, data) {
 export async function getCrmAnalytics(db, tenantId, days = 30) {
   const tid = requireTenant(tenantId);
   const since = new Date(Date.now() - days * 86400 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const [totalRow, statusRows, funnelRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow] =
+  const overdueCutoff = new Date(Date.now() - OVERDUE_MS).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const [totalRow, statusRows, funnelRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow, overdueRow, scoreRows] =
     await Promise.all([
       db.prepare('SELECT COUNT(*) AS c FROM leads WHERE tenant_id = ?').bind(tid).first(),
       db.prepare('SELECT status, COUNT(*) AS c, SUM(deal_value) AS v FROM leads WHERE tenant_id = ? GROUP BY status').bind(tid).all(),
@@ -493,9 +584,13 @@ export async function getCrmAnalytics(db, tenantId, days = 30) {
       db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status NOT IN ('won', 'lost')").bind(tid).first(),
       db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status = 'won'").bind(tid).first(),
       db.prepare("SELECT COUNT(*) AS c FROM tasks WHERE tenant_id = ? AND status = 'open'").bind(tid).first(),
+      db.prepare("SELECT COUNT(*) AS c FROM leads WHERE tenant_id = ? AND status = 'new' AND (first_contacted_at IS NULL OR first_contacted_at = '') AND created_at <= ?").bind(tid, overdueCutoff).first(),
+      db.prepare('SELECT email, phone, company, city, website, source, message, ai_summary, utm_source, utm_campaign, deal_value FROM leads WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500').bind(tid).all(),
     ]);
 
   const total = Number(totalRow?.c || 0);
+  const scoredList = (scoreRows.results || []).map((r) => computeLeadScore(r).score);
+  const avgScore = scoredList.length ? Math.round(scoredList.reduce((a, b) => a + b, 0) / scoredList.length) : 0;
   const byStatus = {};
   for (const r of statusRows.results || []) {
     byStatus[r.status] = { count: Number(r.c || 0), value: Number(r.v || 0) };
@@ -506,6 +601,8 @@ export async function getCrmAnalytics(db, tenantId, days = 30) {
   return {
     total_leads: total,
     new_leads: byStatus.new?.count || 0,
+    overdue_count: Number(overdueRow?.c || 0),
+    avg_score: avgScore,
     qualified_leads: qualifiedCount,
     won_leads: wonCount,
     conversion_rate: total ? Math.round((wonCount / total) * 1000) / 10 : 0,

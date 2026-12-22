@@ -162,6 +162,13 @@
 
           <!-- TAB: OVERVIEW -->
           <section class="tab-panel" id="tab-overview">
+            <div class="alert-overdue" id="overdue-banner" hidden>
+              <div>
+                <strong id="overdue-banner-title"></strong>
+                <span data-i18n="overdue_banner_sub">Leads waiting more than 1 hour in New status without first contact.</span>
+              </div>
+              <button type="button" class="btn danger small" id="overdue-filter-btn" data-i18n="btn_review_overdue">Review New Leads</button>
+            </div>
             <div class="kpi-grid" id="overview-kpis"></div>
             <div class="banner-empty" id="seed-banner" hidden>
               <div>
@@ -253,6 +260,7 @@
                       <th data-i18n="th_company">Company</th>
                       <th data-i18n="th_interest">Interest / Service</th>
                       <th data-i18n="th_source_utm">Source &amp; UTM</th>
+                      <th data-i18n="th_score">Score</th>
                       <th data-i18n="th_priority">Priority</th>
                       <th data-i18n="th_status">Status</th>
                       <th data-i18n="th_deal_value">Deal Value</th>
@@ -471,7 +479,11 @@
     <aside id="lead-drawer" class="drawer" hidden aria-label="Lead full details">
       <div class="drawer-head">
         <div>
-          <span class="badge" id="drawer-source-badge">source</span>
+          <div class="drawer-badges">
+            <span class="badge" id="drawer-source-badge">source</span>
+            <span class="score-badge" id="drawer-score-badge">0/100</span>
+            <span class="badge overdue" id="drawer-overdue-badge" hidden data-i18n="badge_overdue">&gt;1h Overdue</span>
+          </div>
           <h2 id="drawer-name">Lead Name</h2>
           <p class="muted" id="drawer-company"></p>
         </div>
@@ -512,6 +524,25 @@
         <div class="detail-section">
           <h3 data-i18n="sec_contact_details">Contact &amp; Submission Details</h3>
           <dl id="drawer-meta" class="meta-grid"></dl>
+        </div>
+
+        <div class="detail-section">
+          <h3 data-i18n="sec_score_breakdown">Lead Score Breakdown (0–100)</h3>
+          <div class="score-reasons" id="drawer-score-reasons"></div>
+        </div>
+
+        <div class="detail-section">
+          <h3 data-i18n="sec_first_response">1-Click First Response Draft</h3>
+          <div class="draft-controls">
+            <button type="button" class="btn primary small" id="draft-email-btn" data-i18n="btn_draft_email">Email Draft</button>
+            <button type="button" class="btn ghost small" id="draft-sms-btn" data-i18n="btn_draft_sms">SMS Draft</button>
+            <button type="button" class="btn ghost small" id="draft-copy-btn" hidden data-i18n="btn_copy_draft">Copy Draft</button>
+          </div>
+          <div class="draft-output" id="drawer-draft-box" hidden>
+            <div class="draft-subject" id="drawer-draft-subject" hidden></div>
+            <textarea id="drawer-draft-body" rows="6" aria-label="First response draft"></textarea>
+            <small class="muted" id="drawer-draft-note"></small>
+          </div>
         </div>
 
         <div class="detail-section">

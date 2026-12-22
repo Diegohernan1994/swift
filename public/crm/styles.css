@@ -236,6 +236,64 @@ tbody tr.clickable:hover { background: #faf8fe; }
 .badge.cold { background: #eef1f7; color: #475569; }
 .badge.won { background: #e3f7ee; color: var(--ok); }
 .badge.lost { background: #f2f2f5; color: #666; }
+.badge.overdue { background: #ffe4e8; color: var(--danger); border: 1px solid #f7b3bf; }
+
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .2rem .55rem;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+  background: #f0edf7;
+  color: var(--obsidian);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.score-badge.high { background: #e3f7ee; color: #126943; border-color: #a9e4c9; }
+.score-badge.mid { background: #fff4df; color: #8c5500; border-color: #f3d28e; }
+.score-badge.low { background: #f1f3f7; color: #475569; border-color: #d6dce5; }
+
+.alert-overdue {
+  background: #fff1f3;
+  border: 1px solid #f4b6c2;
+  border-left: 4px solid var(--danger);
+  padding: .9rem 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.alert-overdue strong { display: block; color: var(--danger); font-size: .95rem; }
+.alert-overdue span { font-size: .85rem; color: var(--text); }
+
+.drawer-badges { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.score-reasons { display: flex; flex-wrap: wrap; gap: .4rem; }
+.score-reason-pill {
+  background: var(--purple-soft);
+  color: var(--purple-dark);
+  border: 1px solid #dfd0f6;
+  padding: .22rem .55rem;
+  font-size: .72rem;
+  font-weight: 700;
+}
+.draft-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
+.draft-output { display: grid; gap: .45rem; background: #faf9fd; border: 1px solid var(--border); padding: .75rem; }
+.draft-subject { font-size: .85rem; font-weight: 800; color: var(--obsidian); padding-bottom: .35rem; border-bottom: 1px solid var(--border); }
+.draft-output textarea { width: 100%; border: 1px solid #d5cfe3; background: #fff; padding: .6rem .75rem; font-size: .88rem; line-height: 1.45; resize: vertical; }
+.action-pill {
+  display: inline-block;
+  margin-top: .45rem;
+  padding: .28rem .65rem;
+  font-size: .74rem;
+  font-weight: 800;
+  background: #e3f7ee;
+  color: #126943;
+  border: 1px solid #a9e4c9;
+}
+.action-pill.err { background: #ffe4e8; color: var(--danger); border-color: #f7b3bf; }
 
 /* Bars & Trend Chart */
 .bars-list { display: grid; gap: .75rem; }

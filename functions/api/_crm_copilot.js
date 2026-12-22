@@ -2,11 +2,21 @@
  * Internal CRM-only Support & Hybrid Voice Copilot for Cloudflare Pages + D1.
  */
 
-import { getCrmAnalytics, getWebAnalytics, listLeads, recordAiTokens, reserveAiQuota } from './_crm_db.js';
+import {
+  getCrmAnalytics,
+  getWebAnalytics,
+  listLeads,
+  recordAiTokens,
+  reserveAiQuota,
+  VALID_LEAD_STATUSES,
+  VALID_PRIORITIES,
+  VALID_SOURCES,
+} from './_crm_db.js';
 import { sanitizeEnum, sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
 
 const VALID_TABS = ['agent', 'overview', 'leads', 'pipeline', 'crm-analytics', 'web-analytics', 'webhooks', 'tasks', ''];
+const VALID_ACTION_TYPES = ['create_task', 'update_lead_status', 'filter_leads'];
 
 const CRM_USER_MANUAL = `
 Swift CRM User Guide:
@@ -20,6 +30,38 @@ Swift CRM User Guide:
 - Tasks tab: Track open and completed follow-up reminders linked to leads.
 `.trim();
 
+function validateAction(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const type = sanitizeEnum(raw.type || '', VALID_ACTION_TYPES, '');
+  if (!type) return null;
+  if (type === 'create_task') {
+    const title = sanitizeText(raw.title || '', 180);
+    if (!title) return null;
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.due_date || '')) ? String(raw.due_date) : '';
+    return {
+      type: 'create_task',
+      title,
+      lead_name: sanitizeText(raw.lead_name || '', 120),
+      due_date: due,
+    };
+  }
+  if (type === 'update_lead_status') {
+    const lead_name = sanitizeText(raw.lead_name || '', 120);
+    const status = sanitizeEnum(String(raw.status || '').toLowerCase(), VALID_LEAD_STATUSES, '');
+    if (!lead_name || !status) return null;
+    return { type: 'update_lead_status', lead_name, status };
+  }
+  if (type === 'filter_leads') {
+    const status = sanitizeEnum(String(raw.status || '').toLowerCase(), [...VALID_LEAD_STATUSES, ''], '');
+    const priority = sanitizeEnum(String(raw.priority || '').toLowerCase(), [...VALID_PRIORITIES, ''], '');
+    const source = sanitizeEnum(String(raw.source || '').toLowerCase(), [...VALID_SOURCES, ''], '');
+    const search = sanitizeText(raw.search || '', 100);
+    if (!status && !priority && !source && !search) return null;
+    return { type: 'filter_leads', status, priority, source, search };
+  }
+  return null;
+}
+
 export function validateCopilotResponse(raw) {
   const reply =
     sanitizeText(raw?.reply || '', 1600) ||
@@ -31,7 +73,155 @@ export function validateCopilotResponse(raw) {
         .map((s) => sanitizeText(s, 80))
         .filter(Boolean)
     : [];
-  return { reply, suggestedTab, suggestedPrompts };
+  const action = validateAction(raw?.action);
+  return { reply, suggestedTab, suggestedPrompts, action };
+}
+
+function detectFallbackAction(question) {
+  const q = String(question || '').trim();
+  const isEs = /\b(crear|crea|agrega|agregar|tarea|mover|pasar|pasa|cambiar|cambia|filtrar|filtra|mostrar|muestra|ver|calientes|tibios|frios|fríos|nuevos|calificados|ganados|perdidos|propuesta|contactados?)\b/i.test(q);
+
+  // Create task: "crear tarea: llamar a Elena" / "create task call Elena"
+  const taskMatch = q.match(/^(?:crea(?:r)?|agrega(?:r)?|add|create)\s+(?:una\s+|a\s+)?(?:tarea|task|recordatorio|reminder)[:\s]+(.+)$/i);
+  if (taskMatch) {
+    const title = sanitizeText(taskMatch[1].replace(/[.?!]+$/, ''), 180);
+    const forMatch = title.match(/\b(?:para|a|for|to)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?)/);
+    if (title) {
+      return {
+        reply: isEs ? `Listo, creando la tarea: "${title}".` : `Got it, creating task: "${title}".`,
+        suggestedTab: 'tasks',
+        suggestedPrompts: [],
+        action: { type: 'create_task', title, lead_name: forMatch?.[1] || '', due_date: '' },
+      };
+    }
+  }
+
+  // Update lead status: "pasar a Elena a calificado" / "move Elena to qualified"
+  const stageMap = {
+    new: 'new', nuevo: 'new', nueva: 'new',
+    contacted: 'contacted', contactado: 'contacted', contactada: 'contacted',
+    qualified: 'qualified', calificado: 'qualified', calificada: 'qualified',
+    proposal: 'proposal', propuesta: 'proposal',
+    won: 'won', ganado: 'won', ganada: 'won',
+    lost: 'lost', perdido: 'lost', perdida: 'lost',
+  };
+  const moveMatch = q.match(/^(?:mover|mueve|pasar|pasa|cambiar|cambia|move|update|set)\s+(?:al?\s+|el\s+|la\s+|lead\s+|contacto\s+)?(.+?)\s+(?:a|to|como|as)\s+(new|nuevo|nueva|contacted|contactado|contactada|qualified|calificado|calificada|proposal|propuesta|won|ganado|ganada|lost|perdido|perdida)\b/i);
+  if (moveMatch) {
+    const name = sanitizeText(moveMatch[1].replace(/["“”]/g, ''), 120);
+    const status = stageMap[moveMatch[2].toLowerCase()];
+    if (name && status) {
+      return {
+        reply: isEs ? `Buscando a ${name} para actualizar su etapa.` : `Looking up ${name} to update the stage.`,
+        suggestedTab: 'leads',
+        suggestedPrompts: [],
+        action: { type: 'update_lead_status', lead_name: name, status },
+      };
+    }
+  }
+
+  // Filter leads: "filtrar leads calientes" / "filter hot leads" / "show overdue"
+  if (/^(?:filtrar|filtra|filter|mostrar|muestra|show)\s+(?:solo\s+|only\s+)?(?:leads?|contactos?|contacts?)/i.test(q)) {
+    let priority = '';
+    let status = '';
+    if (/\b(hot|calientes?)\b/i.test(q)) priority = 'hot';
+    else if (/\b(warm|tibios?)\b/i.test(q)) priority = 'warm';
+    else if (/\b(cold|fr[ií]os?)\b/i.test(q)) priority = 'cold';
+    if (/\b(new|nuevos?)\b/i.test(q)) status = 'new';
+    else if (/\b(contacted|contactados?)\b/i.test(q)) status = 'contacted';
+    else if (/\b(qualified|calificados?)\b/i.test(q)) status = 'qualified';
+    else if (/\b(proposal|propuesta)\b/i.test(q)) status = 'proposal';
+    else if (/\b(won|ganados?)\b/i.test(q)) status = 'won';
+    else if (/\b(lost|perdidos?)\b/i.test(q)) status = 'lost';
+    if (priority || status) {
+      return {
+        reply: isEs ? 'Aplicando filtro en Leads y Contactos.' : 'Applying filter in Leads & Contacts.',
+        suggestedTab: 'leads',
+        suggestedPrompts: [],
+        action: { type: 'filter_leads', status, priority, source: '', search: '' },
+      };
+    }
+  }
+
+  return null;
+}
+
+export async function draftFirstResponse(db, env, tenantId, lead, channel = 'email', lang = 'en') {
+  const ch = channel === 'sms' ? 'sms' : 'email';
+  const isEs = lang === 'es';
+  const firstName = sanitizeText(String(lead?.name || '').split(/\s+/)[0] || (isEs ? 'Hola' : 'there'), 60);
+  const company = sanitizeText(lead?.company || '', 100);
+  const interest = sanitizeText(lead?.interest || (isEs ? 'crecimiento digital' : 'digital growth'), 120);
+  const contextText = sanitizeText([lead?.message, lead?.ai_summary].filter(Boolean).join('\n'), 800);
+
+  const fallbackDraft = () => {
+    if (ch === 'sms') {
+      return {
+        channel: 'sms',
+        subject: '',
+        body: isEs
+          ? `Hola ${firstName}, soy de Swift Ad Solutions. Recibimos tu consulta sobre ${interest}${company ? ` para ${company}` : ''}. ¿Tenés 10 minutos hoy o mañana para una llamada rápida?`
+          : `Hi ${firstName}, this is Swift Ad Solutions. Thanks for reaching out about ${interest}${company ? ` for ${company}` : ''}. Do you have 10 minutes today or tomorrow for a quick call?`,
+        mode: 'local',
+      };
+    }
+    return {
+      channel: 'email',
+      subject: isEs
+        ? `Tu consulta en Swift Ad Solutions — ${interest}`
+        : `Following up on your ${interest} inquiry — Swift Ad Solutions`,
+      body: isEs
+        ? `Hola ${firstName},\n\nGracias por comunicarte con Swift Ad Solutions${company ? ` desde ${company}` : ''}. Revisé tu interés en ${interest} y me encantaría mostrarte cómo podemos ayudarte a captar y convertir más clientes.\n\n¿Te viene bien una llamada breve de 15 minutos mañana o esta semana?\n\nSaludos,\nSwift Ad Solutions`
+        : `Hi ${firstName},\n\nThanks for reaching out to Swift Ad Solutions${company ? ` from ${company}` : ''}. I reviewed your inquiry about ${interest} and would love to walk through how we can help you capture and convert more qualified leads.\n\nWould a quick 15-minute discovery call work tomorrow or later this week?\n\nBest,\nSwift Ad Solutions`,
+      mode: 'local',
+    };
+  };
+
+  const apiKey = getEnv(env, 'OPENAI_API_KEY');
+  if (!apiKey) return fallbackDraft();
+
+  const quota = await reserveAiQuota(db, tenantId, env);
+  if (!quota.allowed) return { ...fallbackDraft(), mode: 'quota_fallback' };
+
+  const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
+  const prompt =
+    `Write a concise, human, high-converting first-response ${ch.toUpperCase()} from Swift Ad Solutions in ${isEs ? 'Latin American Spanish (natural, warm, concise)' : 'US English'}.\n` +
+    `RULES:\n` +
+    `- Do NOT invent pricing, discounts, guarantees, or unverified results.\n` +
+    `- For SMS: keep under 300 characters, no subject.\n` +
+    `- For Email: short greeting, acknowledge their interest/message, 1 clear CTA to book a 15-min call, sign as Swift Ad Solutions.\n` +
+    `- Return ONLY valid JSON: {"subject": string, "body": string}.\n\n` +
+    `LEAD:\nName: ${sanitizeText(lead?.name || '', 120)}\nCompany: ${company}\nInterest: ${interest}\nSource: ${lead?.source || ''}\nScore: ${lead?.lead_score ?? 'n/a'}/100\nContext: ${contextText || 'None'}`;
+
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.4,
+        max_tokens: ch === 'sms' ? 140 : 320,
+        response_format: { type: 'json_object' },
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return fallbackDraft();
+    const data = await res.json();
+    if (data?.usage?.total_tokens) {
+      await recordAiTokens(db, tenantId, data.usage.total_tokens);
+    }
+    const parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}');
+    const body = sanitizeText(parsed?.body || '', 1600);
+    if (!body) return fallbackDraft();
+    return {
+      channel: ch,
+      subject: ch === 'sms' ? '' : sanitizeText(parsed?.subject || '', 160),
+      body,
+      mode: 'ai',
+    };
+  } catch {
+    return fallbackDraft();
+  }
 }
 
 async function buildSnapshot(db, tenantId) {
@@ -45,6 +235,8 @@ async function buildSnapshot(db, tenantId) {
     crm_kpis: {
       total_leads: crm.total_leads,
       new_leads: crm.new_leads,
+      overdue_uncontacted: crm.overdue_count,
+      avg_lead_score: crm.avg_score,
       qualified_leads: crm.qualified_leads,
       won_leads: crm.won_leads,
       conversion_rate_pct: crm.conversion_rate,
@@ -60,6 +252,8 @@ async function buildSnapshot(db, tenantId) {
       phone: l.phone,
       status: l.status,
       priority: l.priority,
+      lead_score: l.lead_score,
+      is_overdue: l.is_overdue,
       source: l.source,
       interest: l.interest,
       deal_value: l.deal_value,
@@ -168,6 +362,8 @@ async function contactAnswer(db, tenantId, question) {
 
 export async function askCrmCopilot(db, env, tenantId, question, history = []) {
   const cleanQ = sanitizeText(question, 800);
+  const directAction = detectFallbackAction(cleanQ);
+  if (directAction) return { ...validateCopilotResponse(directAction), mode: 'action' };
   const direct = await contactAnswer(db, tenantId, cleanQ);
   if (direct) return direct;
   const snapshot = await buildSnapshot(db, tenantId);
@@ -192,9 +388,14 @@ export async function askCrmCopilot(db, env, tenantId, question, history = []) {
     'STRICT RULES:\n' +
     '1. Answer ONLY using the live CRM data snapshot and the Swift CRM User Guide below.\n' +
     '2. If the user asks about anything unrelated to this CRM, its leads, its analytics, or how to use the CRM, politely refuse and state you only answer questions about Swift CRM.\n' +
-    '3. Use recent_leads inside LIVE CRM SNAPSHOT to directly list real contacts when asked (e.g. "what contacts do we have?" / "¿qué contactos tenemos?" / hottest leads). For searching beyond the latest 30, suggest typing "Find" (in English) or "Buscar" (in Spanish) followed by the name or email. Never fabricate contacts or numbers.\n' +
-    '4. Match the user language (Spanish or English). Keep replies concise and voice-friendly (2-5 sentences).\n' +
-    '5. Return ONLY valid JSON: {"reply": string, "suggestedTab": one of ["overview","leads","pipeline","crm-analytics","web-analytics","webhooks","tasks",""], "suggestedPrompts": [up to 3 short strings]}.\n\n' +
+    '3. Use recent_leads inside LIVE CRM SNAPSHOT to directly list real contacts, scores (0-100), and overdue alerts (>1h uncontacted). For searching beyond the latest 30, suggest typing "Find" (English) or "Buscar" (Spanish) followed by name or email. Never fabricate contacts or numbers.\n' +
+    '4. You may include an optional safe "action" when the user explicitly asks to perform one of these 3 CRM actions (NEVER delete):\n' +
+    '   - {"type":"create_task","title":"...","lead_name":"optional","due_date":"YYYY-MM-DD optional"}\n' +
+    '   - {"type":"update_lead_status","lead_name":"exact or partial name","status":"new|contacted|qualified|proposal|won|lost"}\n' +
+    '   - {"type":"filter_leads","status":"optional","priority":"hot|warm|cold optional","source":"optional","search":"optional"}\n' +
+    '   Otherwise set "action": null.\n' +
+    '5. Match the user language (Spanish or English). Keep replies concise and voice-friendly (2-5 sentences).\n' +
+    '6. Return ONLY valid JSON: {"reply": string, "suggestedTab": one of ["overview","leads","pipeline","crm-analytics","web-analytics","webhooks","tasks",""], "suggestedPrompts": [up to 3 short strings], "action": object | null}.\n\n' +
     `${CRM_USER_MANUAL}\n\nLIVE CRM SNAPSHOT:\n${JSON.stringify(snapshot)}`;
 
   const messages = [{ role: 'system', content: systemPrompt }];

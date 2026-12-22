@@ -340,14 +340,29 @@
   $('#leads-prev').addEventListener('click', () => loadLeads(state.leadPage - 1));
   $('#leads-next').addEventListener('click', () => loadLeads(state.leadPage + 1));
 
+  function scoreClass(score) {
+    const n = Number(score || 0);
+    return n >= 70 ? 'high' : n >= 45 ? 'mid' : 'low';
+  }
+
+  function makeScoreBadge(score) {
+    const n = Number(score || 0);
+    return el('span', { class: `score-badge ${scoreClass(n)}` }, `${n}/100`);
+  }
+
   function renderOverviewLeads() {
     const tbody = $('#overview-leads-body');
     clear(tbody);
     for (const lead of state.board.slice(0, 6)) {
       const tr = el('tr', { class: 'clickable' });
       tr.addEventListener('click', () => openLeadDrawer(lead.id));
+      const leadTd = el('td');
+      leadTd.append(el('span', {}, lead.name));
+      if (lead.is_overdue) {
+        leadTd.append(' ', el('span', { class: 'badge overdue' }, t('badge_overdue')));
+      }
       tr.append(
-        el('td', {}, lead.name),
+        leadTd,
         el('td', {}, lead.company || '—'),
         el('td', {}, sourceLabel(lead.source)),
         el('td', {}, lead.interest || '—'),
@@ -384,8 +399,11 @@
       tr.addEventListener('click', () => openLeadDrawer(lead.id));
 
       const nameTd = el('td');
+      const nameRow = el('div');
+      nameRow.append(el('strong', {}, lead.name));
+      if (lead.is_overdue) nameRow.append(' ', el('span', { class: 'badge overdue' }, t('badge_overdue')));
       nameTd.append(
-        el('strong', {}, lead.name),
+        nameRow,
         el('div', { class: 'muted' }, [lead.email, lead.phone].filter(Boolean).join(' · ') || t('no_contact_info'))
       );
 
@@ -394,6 +412,9 @@
         el('div', {}, sourceLabel(lead.source)),
         el('div', { class: 'muted' }, [lead.utm_source, lead.utm_campaign].filter(Boolean).join(' / ') || t('direct'))
       );
+
+      const scoreTd = el('td');
+      scoreTd.appendChild(makeScoreBadge(lead.lead_score));
 
       const priTd = el('td');
       priTd.appendChild(el('span', { class: `badge ${lead.priority}` }, priorityLabel(lead.priority)));
@@ -406,6 +427,7 @@
         el('td', {}, lead.company || '—'),
         el('td', {}, lead.interest || '—'),
         srcTd,
+        scoreTd,
         priTd,
         stTd,
         el('td', {}, fmtMoney(lead.deal_value)),
@@ -415,7 +437,7 @@
     }
     if (state.leads.length === 0) {
       const tr = el('tr');
-      tr.appendChild(el('td', { colspan: '8', class: 'muted' }, t('no_leads_filter')));
+      tr.appendChild(el('td', { colspan: '9', class: 'muted' }, t('no_leads_filter')));
       tbody.appendChild(tr);
     }
   }
@@ -481,8 +503,11 @@
       for (const lead of items) {
         const card = el('div', { class: 'kanban-card' });
         card.addEventListener('click', () => openLeadDrawer(lead.id));
+        const topRow = el('div', { class: 'drawer-badges' });
+        topRow.append(el('strong', {}, lead.name), makeScoreBadge(lead.lead_score));
+        if (lead.is_overdue) topRow.append(el('span', { class: 'badge overdue' }, t('badge_overdue')));
         card.append(
-          el('strong', {}, lead.name),
+          topRow,
           el('span', { class: 'muted' }, lead.company || lead.interest || sourceLabel(lead.source))
         );
         const metaParts = [];
@@ -534,8 +559,23 @@
     state.selectedLeadId = lead.id;
 
     $('#drawer-source-badge').textContent = sourceLabel(lead.source);
+    const scoreBadge = $('#drawer-score-badge');
+    scoreBadge.textContent = `${Number(lead.lead_score || 0)}/100`;
+    scoreBadge.className = `score-badge ${scoreClass(lead.lead_score)}`;
+    $('#drawer-overdue-badge').hidden = !lead.is_overdue;
     $('#drawer-name').textContent = lead.name;
     $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' · ') || t('no_company');
+
+    const reasonsBox = $('#drawer-score-reasons');
+    clear(reasonsBox);
+    for (const r of lead.score_reasons || []) {
+      reasonsBox.appendChild(el('span', { class: 'score-reason-pill' }, t(`sr_${r}`)));
+    }
+    $('#drawer-draft-box').hidden = true;
+    $('#draft-copy-btn').hidden = true;
+    $('#drawer-draft-subject').hidden = true;
+    $('#drawer-draft-body').value = '';
+    $('#drawer-draft-note').textContent = '';
 
     const form = $('#drawer-edit-form');
     form.elements.status.value = lead.status;
@@ -630,6 +670,56 @@
     await refreshAll();
   });
 
+  async function generateDraft(channel) {
+    if (!state.selectedLeadId) return;
+    const box = $('#drawer-draft-box');
+    const subjEl = $('#drawer-draft-subject');
+    const bodyEl = $('#drawer-draft-body');
+    const noteEl = $('#drawer-draft-note');
+    const copyBtn = $('#draft-copy-btn');
+    box.hidden = false;
+    copyBtn.hidden = true;
+    subjEl.hidden = true;
+    bodyEl.value = t('draft_generating');
+    noteEl.textContent = '';
+    const lang = window.SwiftI18n?.getLang() === 'es' ? 'es' : 'en';
+    const { res, data } = await api(`/api/crm/leads/${state.selectedLeadId}/draft`, {
+      method: 'POST',
+      body: JSON.stringify({ channel, lang }),
+    });
+    if (!res.ok || !data?.ok) {
+      bodyEl.value = data?.error || t('save_failed');
+      return;
+    }
+    if (data.subject) {
+      subjEl.textContent = `${t('draft_subject_prefix')} ${data.subject}`;
+      subjEl.hidden = false;
+    }
+    bodyEl.value = data.body || '';
+    noteEl.textContent = data.mode === 'ai' ? t('draft_mode_ai') : t('draft_mode_local');
+    copyBtn.hidden = false;
+  }
+
+  $('#draft-email-btn')?.addEventListener('click', () => generateDraft('email'));
+  $('#draft-sms-btn')?.addEventListener('click', () => generateDraft('sms'));
+  $('#draft-copy-btn')?.addEventListener('click', async () => {
+    const btn = $('#draft-copy-btn');
+    const subj = $('#drawer-draft-subject').hidden ? '' : `${$('#drawer-draft-subject').textContent}\n\n`;
+    await navigator.clipboard.writeText(`${subj}${$('#drawer-draft-body').value}`).catch(() => {});
+    const prev = btn.textContent;
+    btn.textContent = t('btn_copied');
+    setTimeout(() => (btn.textContent = prev), 1400);
+  });
+
+  $('#overdue-filter-btn')?.addEventListener('click', async () => {
+    $('#filter-status').value = 'new';
+    $('#filter-priority').value = '';
+    $('#filter-source').value = '';
+    $('#filter-search').value = '';
+    switchTab('leads');
+    await loadLeads(1);
+  });
+
   // ---------- Filters, Export & New Lead ----------
 
   ['#filter-search', '#filter-status', '#filter-source', '#filter-priority'].forEach((sel) => {
@@ -670,11 +760,20 @@
     if (!crm || !web) return;
 
     $('#seed-banner').hidden = crm.total_leads > 0 || web.total_events > 0;
+    const overdueCount = Number(crm.overdue_count || 0);
+    $('#overdue-banner').hidden = overdueCount === 0;
+    if (overdueCount > 0) {
+      $('#overdue-banner-title').textContent = t('overdue_banner_title', { n: overdueCount });
+    }
 
     renderKpis($('#overview-kpis'), [
-      { label: t('kpi_total_leads'), value: crm.total_leads, sub: t('kpi_new_sub', { n: crm.new_leads }) },
-      { label: t('kpi_qual_won'), value: crm.qualified_leads, sub: t('kpi_qual_sub', { n: crm.qualification_rate }) },
-      { label: t('kpi_conv_rate'), value: `${crm.conversion_rate}%`, sub: t('kpi_won_sub', { n: crm.won_leads }) },
+      {
+        label: t('kpi_total_leads'),
+        value: crm.total_leads,
+        sub: overdueCount > 0 ? t('kpi_overdue_sub', { n: overdueCount }) : t('kpi_new_sub', { n: crm.new_leads }),
+      },
+      { label: t('kpi_avg_score'), value: `${crm.avg_score || 0}/100`, sub: t('kpi_qual_sub', { n: crm.qualification_rate }) },
+      { label: t('kpi_qual_won'), value: crm.qualified_leads, sub: t('kpi_won_sub', { n: crm.won_leads }) },
       { label: t('kpi_active_pipe'), value: fmtMoney(crm.pipeline_value), sub: t('kpi_won_val_sub', { v: fmtMoney(crm.won_value) }) },
       { label: t('kpi_site_visits'), value: web.pageviews, sub: t('kpi_unique_sub', { n: web.unique_visitors }) },
       { label: t('kpi_avg_dwell'), value: fmtDwell(web.avg_dwell_seconds), sub: t('kpi_avg_scroll_sub', { n: web.avg_scroll_depth }) },
@@ -931,10 +1030,13 @@
     }
   }
 
-  function appendCopilotMsg(role, text, suggestedTab = '', mode = '') {
+  function appendCopilotMsg(role, text, suggestedTab = '', mode = '', actionNote = null) {
     const box = $('#copilot-messages');
     const div = el('div', { class: `c-msg ${role}` });
     div.appendChild(el('div', {}, text));
+    if (actionNote) {
+      div.appendChild(el('div', { class: `action-pill${actionNote.ok ? '' : ' err'}` }, actionNote.label));
+    }
     if (role === 'assistant') {
       const tools = el('div', { class: 'c-msg-tools' });
       const speakBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('btn_listen'));
@@ -970,7 +1072,29 @@
         state.copilotHistory.push({ role: 'user', content: clean }, { role: 'assistant', content: data.reply });
         state.copilotHistory = state.copilotHistory.slice(-10);
       }
-      appendCopilotMsg('assistant', data.reply, data.suggestedTab || '', data.mode);
+      let actionNote = null;
+      if (data.executedAction) {
+        if (data.executedAction.ok && data.executedAction.type === 'create_task') {
+          actionNote = { ok: true, label: t('act_task_created', { title: data.executedAction.title }) };
+          await refreshAll();
+        } else if (data.executedAction.ok && data.executedAction.type === 'update_lead_status') {
+          actionNote = {
+            ok: true,
+            label: t('act_status_updated', { name: data.executedAction.name, status: stageLabel(data.executedAction.status) }),
+          };
+          await refreshAll();
+        } else if (!data.executedAction.ok) {
+          actionNote = { ok: false, label: t('act_failed', { error: data.executedAction.error || '' }) };
+        }
+      } else if (data.action?.type === 'filter_leads') {
+        $('#filter-status').value = data.action.status || '';
+        $('#filter-priority').value = data.action.priority || '';
+        $('#filter-source').value = data.action.source || '';
+        $('#filter-search').value = data.action.search || '';
+        await loadLeads(1);
+        actionNote = { ok: true, label: t('act_filtered') };
+      }
+      appendCopilotMsg('assistant', data.reply, data.suggestedTab || '', data.mode, actionNote);
       if (Array.isArray(data.suggestedPrompts) && data.suggestedPrompts.length) {
         const chips = $('#copilot-chips');
         clear(chips);
