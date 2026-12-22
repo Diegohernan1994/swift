@@ -55,6 +55,7 @@
           <button type="button" class="nav-item" data-tab="overview" data-i18n="nav_overview">Overview</button>
           <button type="button" class="nav-item" data-tab="leads" data-i18n="nav_leads">Leads &amp; Contacts</button>
           <button type="button" class="nav-item" data-tab="pipeline" data-i18n="nav_pipeline">Pipeline Kanban</button>
+          <button type="button" class="nav-item" data-tab="team" data-i18n="nav_team">Sales Team &amp; Shifts</button>
           <button type="button" class="nav-item" data-tab="crm-analytics" data-i18n="nav_crm_analytics">CRM Analytics</button>
           <button type="button" class="nav-item" data-tab="web-analytics" data-i18n="nav_web_analytics">Web Analytics</button>
           <button type="button" class="nav-item" data-tab="webhooks" data-i18n="nav_webhooks">Webhooks &amp; Setup</button>
@@ -257,6 +258,8 @@
                   <thead>
                     <tr>
                       <th data-i18n="th_name_contact">Name &amp; Contact</th>
+                      <th data-i18n="th_phone_call">Phone / Call</th>
+                      <th data-i18n="th_assigned">Assigned</th>
                       <th data-i18n="th_company">Company</th>
                       <th data-i18n="th_interest">Interest / Service</th>
                       <th data-i18n="th_source_utm">Source &amp; UTM</th>
@@ -291,6 +294,40 @@
               </div>
             </div>
             <div class="kanban-board" id="kanban-board"></div>
+          </section>
+
+          <!-- TAB: SALES TEAM & SHIFTS -->
+          <section class="tab-panel" id="tab-team">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2 data-i18n="card_team_title">Sales Team &amp; Automatic Shift Assignment</h2>
+                  <p class="muted" id="team-clock-label"></p>
+                </div>
+              </div>
+              <div id="team-grid" class="team-grid"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2 data-i18n="card_call_log">Phone Call Click Log</h2>
+                <span class="muted" data-i18n="card_call_log_sub">Tracks every click to call with California time (PST/PDT) and UTC</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="th_lead">Lead</th>
+                      <th data-i18n="th_lead_phone">Lead Phone</th>
+                      <th data-i18n="th_rep">Sales Rep</th>
+                      <th data-i18n="th_rep_line">Rep Line</th>
+                      <th data-i18n="th_clicked_by">Clicked By</th>
+                      <th data-i18n="th_timestamp">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody id="team-clicks-body"></tbody>
+                </table>
+              </div>
+            </div>
           </section>
 
           <!-- TAB: CRM ANALYTICS -->
@@ -529,6 +566,13 @@
         <div class="detail-section">
           <h3 data-i18n="sec_score_breakdown">Lead Score Breakdown (0–100)</h3>
           <div class="score-reasons" id="drawer-score-reasons"></div>
+        </div>
+
+        <div class="detail-section">
+          <h3 data-i18n="sec_call_tracking">Call Tracking &amp; Assigned Rep</h3>
+          <div id="drawer-rep-card" class="rep-mini-card"></div>
+          <div class="call-action-row" id="drawer-call-row"></div>
+          <div id="drawer-call-log" class="notes-list"></div>
         </div>
 
         <div class="detail-section">

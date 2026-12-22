@@ -25,6 +25,264 @@ function requireTenant(tenantId) {
   return tenantId.trim();
 }
 
+export const VALID_SHIFTS = ['morning', 'afternoon'];
+
+const DEFAULT_SALES_REPS = [
+  { key: 'rep_camila', name: 'Camila Torres', email: 'camila@swiftadsolutions.com', phone: '+1 (818) 555-0101', shift: 'morning', shift_start: 8, shift_end: 14 },
+  { key: 'rep_lucas', name: 'Lucas Morales', email: 'lucas@swiftadsolutions.com', phone: '+1 (818) 555-0102', shift: 'morning', shift_start: 8, shift_end: 14 },
+  { key: 'rep_valentina', name: 'Valentina Ruiz', email: 'valentina@swiftadsolutions.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+  { key: 'rep_mateo', name: 'Mateo Silva', email: 'mateo@swiftadsolutions.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+];
+
+export function getCaliforniaHour(isoString) {
+  try {
+    const dt = isoString ? new Date(isoString) : new Date();
+    const d = Number.isNaN(dt.getTime()) ? new Date() : dt;
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      hour: 'numeric',
+      hour12: false,
+    }).formatToParts(d);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+    return h === 24 ? 0 : h;
+  } catch {
+    return new Date().getUTCHours();
+  }
+}
+
+export async function ensureSalesTables(db, tenantId) {
+  const tid = requireTenant(tenantId);
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS sales_reps (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        shift TEXT NOT NULL CHECK(shift IN ('morning', 'afternoon')),
+        shift_start INTEGER NOT NULL DEFAULT 8,
+        shift_end INTEGER NOT NULL DEFAULT 14,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sales_reps_tenant ON sales_reps(tenant_id, shift)'),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS lead_call_clicks (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        rep_id TEXT NOT NULL DEFAULT '',
+        rep_name TEXT NOT NULL DEFAULT '',
+        rep_phone TEXT NOT NULL DEFAULT '',
+        lead_phone TEXT NOT NULL DEFAULT '',
+        clicked_by TEXT NOT NULL DEFAULT '',
+        clicked_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_call_clicks_lead ON lead_call_clicks(tenant_id, lead_id, clicked_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_call_clicks_time ON lead_call_clicks(tenant_id, clicked_at DESC)'),
+  ]);
+
+  const countRow = await db.prepare('SELECT COUNT(*) AS c FROM sales_reps WHERE tenant_id = ?').bind(tid).first();
+  if (Number(countRow?.c || 0) === 0) {
+    const now = utcNowIso();
+    await db.batch(
+      DEFAULT_SALES_REPS.map((r) =>
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO sales_reps (id, tenant_id, name, email, phone, shift, shift_start, shift_end, active, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+          )
+          .bind(`${tid}_${r.key}`, tid, r.name, r.email, r.phone, r.shift, r.shift_start, r.shift_end, now)
+      )
+    );
+  }
+}
+
+export async function listSalesReps(db, tenantId) {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
+  const nowHour = getCaliforniaHour();
+  const [{ results: reps }, { results: assignedRows }, { results: clickRows }] = await Promise.all([
+    db
+      .prepare('SELECT * FROM sales_reps WHERE tenant_id = ? ORDER BY shift DESC, shift_start ASC, name ASC')
+      .bind(tid)
+      .all(),
+    db
+      .prepare("SELECT assigned_to, COUNT(*) AS c FROM leads WHERE tenant_id = ? AND assigned_to != '' GROUP BY assigned_to")
+      .bind(tid)
+      .all(),
+    db
+      .prepare(
+        `SELECT rep_id, rep_name, COUNT(*) AS clicks, COUNT(DISTINCT lead_id) AS leads_called, MAX(clicked_at) AS last_click_at
+         FROM lead_call_clicks WHERE tenant_id = ? GROUP BY rep_id, rep_name`
+      )
+      .bind(tid)
+      .all(),
+  ]);
+
+  const assignedMap = Object.fromEntries((assignedRows || []).map((r) => [r.assigned_to, Number(r.c || 0)]));
+  const clickById = {};
+  const clickByName = {};
+  for (const c of clickRows || []) {
+    if (c.rep_id) clickById[c.rep_id] = c;
+    if (c.rep_name) clickByName[c.rep_name] = c;
+  }
+
+  return (reps || []).map((rep) => {
+    const c = clickById[rep.id] || clickByName[rep.name] || {};
+    const onShift = Boolean(rep.active) && nowHour >= Number(rep.shift_start) && nowHour < Number(rep.shift_end);
+    return {
+      ...rep,
+      active: Boolean(rep.active),
+      on_shift_now: onShift,
+      assigned_leads: assignedMap[rep.name] || 0,
+      call_clicks: Number(c.clicks || 0),
+      leads_called: Number(c.leads_called || 0),
+      last_click_at: c.last_click_at || '',
+    };
+  });
+}
+
+export async function updateSalesRep(db, tenantId, repId, patch) {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
+  const existing = await db.prepare('SELECT * FROM sales_reps WHERE id = ? AND tenant_id = ?').bind(repId, tid).first();
+  if (!existing) return null;
+  const updates = [];
+  const params = [];
+  if ('name' in patch) {
+    const n = sanitizeText(patch.name, 120);
+    if (n) {
+      updates.push('name = ?');
+      params.push(n);
+    }
+  }
+  if ('phone' in patch) {
+    updates.push('phone = ?');
+    params.push(sanitizeText(patch.phone, 40));
+  }
+  if ('email' in patch) {
+    updates.push('email = ?');
+    params.push(sanitizeText(patch.email, 254));
+  }
+  if ('shift' in patch) {
+    const sh = sanitizeEnum(patch.shift, VALID_SHIFTS, existing.shift);
+    updates.push('shift = ?');
+    params.push(sh);
+    if (!('shift_start' in patch) && !('shift_end' in patch)) {
+      updates.push('shift_start = ?', 'shift_end = ?');
+      params.push(sh === 'morning' ? 8 : 14, sh === 'morning' ? 14 : 21);
+    }
+  }
+  if ('shift_start' in patch) {
+    updates.push('shift_start = ?');
+    params.push(Math.max(0, Math.min(23, Math.trunc(Number(patch.shift_start) || 0))));
+  }
+  if ('shift_end' in patch) {
+    updates.push('shift_end = ?');
+    params.push(Math.max(1, Math.min(24, Math.trunc(Number(patch.shift_end) || 24))));
+  }
+  if ('active' in patch) {
+    updates.push('active = ?');
+    params.push(patch.active ? 1 : 0);
+  }
+  if (!updates.length) return existing;
+  params.push(repId, tid);
+  await db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params).run();
+  const reps = await listSalesReps(db, tid);
+  return reps.find((r) => r.id === repId) || null;
+}
+
+async function pickRepForTime(db, tenantId, isoTimestamp) {
+  await ensureSalesTables(db, tenantId);
+  const reps = await listSalesReps(db, tenantId);
+  const active = reps.filter((r) => r.active);
+  if (!active.length) return null;
+  const hour = getCaliforniaHour(isoTimestamp);
+  let pool = active.filter((r) => hour >= Number(r.shift_start) && hour < Number(r.shift_end));
+  if (!pool.length) {
+    // Outside active shift hours: assign to the next upcoming shift
+    const nextShift = hour < 14 ? 'morning' : 'afternoon';
+    pool = active.filter((r) => r.shift === nextShift);
+  }
+  if (!pool.length) pool = active;
+  // Round-robin by fewest assigned leads
+  pool.sort((a, b) => a.assigned_leads - b.assigned_leads || a.name.localeCompare(b.name));
+  return pool[0] || null;
+}
+
+export async function recordCallClick(db, tenantId, leadId, clickedBy = '') {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
+  const lead = await db.prepare('SELECT id, phone, assigned_to, first_contacted_at FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+  if (!lead) return null;
+  const reps = await listSalesReps(db, tid);
+  const rep = reps.find((r) => r.name === lead.assigned_to) || reps.find((r) => r.on_shift_now) || reps[0] || null;
+  const id = generateToken(10);
+  const now = utcNowIso();
+  await db
+    .prepare(
+      `INSERT INTO lead_call_clicks (id, tenant_id, lead_id, rep_id, rep_name, rep_phone, lead_phone, clicked_by, clicked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      tid,
+      leadId,
+      rep?.id || '',
+      rep?.name || lead.assigned_to || '',
+      rep?.phone || '',
+      lead.phone || '',
+      sanitizeText(clickedBy || rep?.name || '', 120),
+      now
+    )
+    .run();
+
+  if (!lead.first_contacted_at) {
+    await db
+      .prepare('UPDATE leads SET first_contacted_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?')
+      .bind(now, now, leadId, tid)
+      .run();
+  }
+
+  const countRow = await db
+    .prepare('SELECT COUNT(*) AS c FROM lead_call_clicks WHERE tenant_id = ? AND lead_id = ?')
+    .bind(tid, leadId)
+    .first();
+  return {
+    id,
+    lead_id: leadId,
+    rep_id: rep?.id || '',
+    rep_name: rep?.name || lead.assigned_to || '',
+    rep_phone: rep?.phone || '',
+    lead_phone: lead.phone || '',
+    clicked_by: sanitizeText(clickedBy || rep?.name || '', 120),
+    clicked_at: now,
+    call_clicks: Number(countRow?.c || 0),
+  };
+}
+
+export async function listRecentCallClicks(db, tenantId, limit = 50) {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
+  const { results } = await db
+    .prepare(
+      `SELECT c.id, c.lead_id, c.rep_id, c.rep_name, c.rep_phone, c.lead_phone, c.clicked_by, c.clicked_at,
+              COALESCE(l.name, '') AS lead_name
+       FROM lead_call_clicks c
+       LEFT JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+       WHERE c.tenant_id = ?
+       ORDER BY c.clicked_at DESC
+       LIMIT ?`
+    )
+    .bind(tid, Math.max(1, Math.min(limit, 200)))
+    .all();
+  return results || [];
+}
+
 export async function ensureDefaultTenant(db, tenantId = 'swift-main') {
   const existing = await db.prepare('SELECT * FROM tenants WHERE id = ?').bind(tenantId).first();
   if (existing) return existing;
@@ -258,6 +516,10 @@ export async function createLead(db, tenantId, data) {
       : { score: scored.score, grade: scored.grade, reasons: scored.reasons };
   const qualJson = JSON.stringify(baseQual).slice(0, 4000);
 
+  const assignedToInput = sanitizeText(data.assigned_to || '', 80);
+  const autoRep = assignedToInput ? null : await pickRepForTime(db, tid, data.submission_date_time || now);
+  const assignedTo = assignedToInput || autoRep?.name || '';
+
   await db
     .prepare(
       `INSERT INTO leads (
@@ -281,7 +543,7 @@ export async function createLead(db, tenantId, data) {
       status,
       priority,
       dealVal,
-      sanitizeText(data.assigned_to || '', 80),
+      assignedTo,
       sanitizeText(data.city || '', 120),
       sanitizeText(data.website || '', 240),
       sanitizeText(data.ai_summary || '', 2000),
@@ -346,16 +608,28 @@ export async function countLeads(db, tenantId, filters = {}) {
 }
 
 export async function listLeads(db, tenantId, filters = {}) {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
   const { condition, params } = leadQuery(tenantId, filters);
   const limit = Math.min(1000, Math.max(1, Math.trunc(Number(filters.limit) || 200)));
   const offset = Math.max(0, Math.trunc(Number(filters.offset) || 0));
   const columns = filters.compact
-    ? 'id, name, email, phone, company, city, website, message, ai_summary, utm_source, utm_campaign, source, interest, status, priority, deal_value, first_contacted_at, created_at'
+    ? 'id, name, email, phone, company, city, website, message, ai_summary, utm_source, utm_campaign, source, interest, status, priority, deal_value, assigned_to, first_contacted_at, created_at'
     : '*';
-  const { results } = await db.prepare(
-    `SELECT ${columns} FROM leads WHERE ${condition} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
-  ).bind(...params, limit, offset).all();
-  return results.map(enrichLead);
+  const [{ results }, { results: clickRows }] = await Promise.all([
+    db.prepare(
+      `SELECT ${columns} FROM leads WHERE ${condition} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
+    ).bind(...params, limit, offset).all(),
+    db.prepare(
+      'SELECT lead_id, COUNT(*) AS clicks, MAX(clicked_at) AS last_click_at FROM lead_call_clicks WHERE tenant_id = ? GROUP BY lead_id'
+    ).bind(tid).all(),
+  ]);
+  const clickMap = Object.fromEntries((clickRows || []).map((c) => [c.lead_id, { clicks: Number(c.clicks || 0), last_click_at: c.last_click_at || '' }]));
+  return results.map((row) => ({
+    ...enrichLead(row),
+    call_clicks: clickMap[row.id]?.clicks || 0,
+    last_call_click_at: clickMap[row.id]?.last_click_at || '',
+  }));
 }
 
 // The rowid cursor keeps new inserts from shifting subsequent batches.
@@ -378,27 +652,46 @@ export async function* exportLeadBatches(db, tenantId, filters) {
 
 export async function getLead(db, tenantId, leadId) {
   const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
   const lead = await db.prepare('SELECT * FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
   if (!lead) return null;
   lead.source = sourceKey(lead.source);
-  const { results: notes } = await db
-    .prepare(
-      `SELECT n.id, n.author, n.body, n.created_at
-       FROM lead_notes n JOIN leads l ON l.id = n.lead_id
-       WHERE n.lead_id = ? AND l.tenant_id = ?
-       ORDER BY n.created_at DESC`
-    )
-    .bind(leadId, tid)
-    .all();
-  const { results: tasks } = await db
-    .prepare(
-      `SELECT id, title, due_date, status, assignee, created_at
-       FROM tasks WHERE lead_id = ? AND tenant_id = ? ORDER BY created_at DESC`
-    )
-    .bind(leadId, tid)
-    .all();
+  const [{ results: notes }, { results: tasks }, { results: callClicks }, reps] = await Promise.all([
+    db
+      .prepare(
+        `SELECT n.id, n.author, n.body, n.created_at
+         FROM lead_notes n JOIN leads l ON l.id = n.lead_id
+         WHERE n.lead_id = ? AND l.tenant_id = ?
+         ORDER BY n.created_at DESC`
+      )
+      .bind(leadId, tid)
+      .all(),
+    db
+      .prepare(
+        `SELECT id, title, due_date, status, assignee, created_at
+         FROM tasks WHERE lead_id = ? AND tenant_id = ? ORDER BY created_at DESC`
+      )
+      .bind(leadId, tid)
+      .all(),
+    db
+      .prepare(
+        `SELECT id, rep_id, rep_name, rep_phone, lead_phone, clicked_by, clicked_at
+         FROM lead_call_clicks WHERE tenant_id = ? AND lead_id = ? ORDER BY clicked_at DESC LIMIT 50`
+      )
+      .bind(tid, leadId)
+      .all(),
+    listSalesReps(db, tid),
+  ]);
+  const assignedRep = reps.find((r) => r.name === lead.assigned_to) || null;
   const enriched = enrichLead(lead);
-  return { ...enriched, notes: notes || [], tasks: tasks || [] };
+  return {
+    ...enriched,
+    notes: notes || [],
+    tasks: tasks || [],
+    call_clicks: (callClicks || []).length,
+    call_click_log: callClicks || [],
+    assigned_rep: assignedRep ? { id: assignedRep.id, name: assignedRep.name, phone: assignedRep.phone, shift: assignedRep.shift } : null,
+  };
 }
 
 export async function updateLead(db, tenantId, leadId, patch) {

@@ -6,6 +6,7 @@ import {
   getCrmAnalytics,
   getWebAnalytics,
   listLeads,
+  listSalesReps,
   recordAiTokens,
   reserveAiQuota,
   VALID_LEAD_STATUSES,
@@ -15,7 +16,7 @@ import {
 import { sanitizeEnum, sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
 
-const VALID_TABS = ['agent', 'overview', 'leads', 'pipeline', 'crm-analytics', 'web-analytics', 'webhooks', 'tasks', ''];
+const VALID_TABS = ['agent', 'overview', 'leads', 'pipeline', 'team', 'crm-analytics', 'web-analytics', 'webhooks', 'tasks', ''];
 const VALID_ACTION_TYPES = ['create_task', 'update_lead_status', 'filter_leads'];
 
 const CRM_USER_MANUAL = `
@@ -225,13 +226,26 @@ export async function draftFirstResponse(db, env, tenantId, lead, channel = 'ema
 }
 
 async function buildSnapshot(db, tenantId) {
-  const [crm, web, leads] = await Promise.all([
+  const [crm, web, leads, salesReps] = await Promise.all([
     getCrmAnalytics(db, tenantId, 30),
     getWebAnalytics(db, tenantId, 30),
     listLeads(db, tenantId, { limit: 30 }),
+    listSalesReps(db, tenantId),
   ]);
 
   return {
+    sales_team: (salesReps || []).map((r) => ({
+      name: r.name,
+      shift: r.shift,
+      hours_pt: `${r.shift_start}:00-${r.shift_end}:00`,
+      phone: r.phone,
+      active: r.active,
+      on_shift_now: r.on_shift_now,
+      assigned_leads: r.assigned_leads,
+      call_clicks: r.call_clicks,
+      leads_called: r.leads_called,
+      last_click_at: r.last_click_at,
+    })),
     crm_kpis: {
       total_leads: crm.total_leads,
       new_leads: crm.new_leads,
@@ -254,6 +268,8 @@ async function buildSnapshot(db, tenantId) {
       priority: l.priority,
       lead_score: l.lead_score,
       is_overdue: l.is_overdue,
+      assigned_to: l.assigned_to || '',
+      call_clicks: l.call_clicks || 0,
       source: l.source,
       interest: l.interest,
       deal_value: l.deal_value,
@@ -395,7 +411,7 @@ export async function askCrmCopilot(db, env, tenantId, question, history = []) {
     '   - {"type":"filter_leads","status":"optional","priority":"hot|warm|cold optional","source":"optional","search":"optional"}\n' +
     '   Otherwise set "action": null.\n' +
     '5. Match the user language (Spanish or English). Keep replies concise and voice-friendly (2-5 sentences).\n' +
-    '6. Return ONLY valid JSON: {"reply": string, "suggestedTab": one of ["overview","leads","pipeline","crm-analytics","web-analytics","webhooks","tasks",""], "suggestedPrompts": [up to 3 short strings], "action": object | null}.\n\n' +
+    '6. Return ONLY valid JSON: {"reply": string, "suggestedTab": one of ["overview","leads","pipeline","team","crm-analytics","web-analytics","webhooks","tasks",""], "suggestedPrompts": [up to 3 short strings], "action": object | null}.\n\n' +
     `${CRM_USER_MANUAL}\n\nLIVE CRM SNAPSHOT:\n${JSON.stringify(snapshot)}`;
 
   const messages = [{ role: 'system', content: systemPrompt }];

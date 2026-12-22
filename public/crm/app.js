@@ -36,6 +36,7 @@
     overview: 'nav_overview',
     leads: 'nav_leads',
     pipeline: 'nav_pipeline',
+    team: 'nav_team',
     'crm-analytics': 'nav_crm_analytics',
     'web-analytics': 'nav_web_analytics',
     webhooks: 'nav_webhooks',
@@ -97,6 +98,62 @@
     return `${m}m ${rem}s`;
   }
 
+  function fmtCaTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    const ca = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZoneName: 'short',
+    }).format(d);
+    const utc = d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+    return `${ca} (${utc})`;
+  }
+
+  function telHref(phone) {
+    const cleaned = String(phone || '').replace(/[^\d+]/g, '');
+    return cleaned ? `tel:${cleaned}` : '#';
+  }
+
+  async function logCallClick(leadId) {
+    const { res, data } = await api(`/api/crm/leads/${leadId}/call-click`, { method: 'POST' });
+    if (res.ok && data?.ok) {
+      await refreshAll();
+      if (state.selectedLeadId === leadId) await openLeadDrawer(leadId);
+    }
+  }
+
+  function makePhoneCell(lead) {
+    const td = el('td');
+    const wrap = el('div', { class: 'phone-cell' });
+    if (lead.phone) {
+      const a = el('a', { class: 'call-link', href: telHref(lead.phone) }, `☎ ${lead.phone}`);
+      a.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        void logCallClick(lead.id);
+      });
+      wrap.appendChild(a);
+    } else {
+      wrap.appendChild(el('span', { class: 'muted' }, t('no_phone_listed')));
+    }
+    const clicks = Number(lead.call_clicks || 0);
+    wrap.appendChild(
+      el(
+        'span',
+        { class: `call-count${clicks > 0 ? ' called' : ''}` },
+        clicks > 0 ? t('call_clicks_count', { n: clicks }) : t('call_clicks_zero')
+      )
+    );
+    td.appendChild(wrap);
+    return td;
+  }
+
   function updateDynamicLabels() {
     $('#page-title').textContent = t(TAB_TITLE_KEYS[state.activeTab] || 'nav_overview');
     $('#copilot-voice-label').textContent =
@@ -151,7 +208,7 @@
       renderKanban();
       renderOverviewLeads();
       populateTaskLeadSelect();
-      await Promise.all([loadAnalytics(), loadWebhooks(), loadTasks()]);
+      await Promise.all([loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam()]);
       if (state.selectedLeadId) await openLeadDrawer(state.selectedLeadId);
     }
   });
@@ -424,6 +481,8 @@
 
       tr.append(
         nameTd,
+        makePhoneCell(lead),
+        el('td', {}, lead.assigned_to || '—'),
         el('td', {}, lead.company || '—'),
         el('td', {}, lead.interest || '—'),
         srcTd,
@@ -437,7 +496,7 @@
     }
     if (state.leads.length === 0) {
       const tr = el('tr');
-      tr.appendChild(el('td', { colspan: '9', class: 'muted' }, t('no_leads_filter')));
+      tr.appendChild(el('td', { colspan: '11', class: 'muted' }, t('no_leads_filter')));
       tbody.appendChild(tr);
     }
   }
@@ -570,6 +629,54 @@
     clear(reasonsBox);
     for (const r of lead.score_reasons || []) {
       reasonsBox.appendChild(el('span', { class: 'score-reason-pill' }, t(`sr_${r}`)));
+    }
+
+    const repCard = $('#drawer-rep-card');
+    clear(repCard);
+    if (lead.assigned_rep || lead.assigned_to) {
+      const repName = lead.assigned_rep?.name || lead.assigned_to;
+      const repShift = lead.assigned_rep?.shift ? t(`shift_${lead.assigned_rep.shift}`) : '';
+      const repPhone = lead.assigned_rep?.phone || '';
+      repCard.append(
+        el('strong', {}, `${repName}${repShift ? ` · ${repShift}` : ''}`),
+        el('span', { class: 'muted' }, repPhone ? `${t('rep_line_label')}: ${repPhone}` : '')
+      );
+    } else {
+      repCard.appendChild(el('span', { class: 'muted' }, t('no_rep_assigned')));
+    }
+
+    const callRow = $('#drawer-call-row');
+    clear(callRow);
+    if (lead.phone) {
+      const callBtn = el('a', { class: 'call-link', href: telHref(lead.phone) }, `☎ ${t('btn_call_now', { phone: lead.phone })}`);
+      callBtn.addEventListener('click', () => {
+        void logCallClick(lead.id);
+      });
+      callRow.appendChild(callBtn);
+    } else {
+      callRow.appendChild(el('span', { class: 'muted' }, t('no_phone_listed')));
+    }
+    const totalClicks = Number(lead.call_clicks || 0);
+    callRow.appendChild(
+      el(
+        'span',
+        { class: `call-count${totalClicks > 0 ? ' called' : ''}` },
+        totalClicks > 0 ? t('call_clicks_count', { n: totalClicks }) : t('call_clicks_zero')
+      )
+    );
+
+    const callLog = $('#drawer-call-log');
+    clear(callLog);
+    for (const c of lead.call_click_log || []) {
+      const item = el('div', { class: 'note-item' });
+      item.append(
+        el('small', {}, fmtCaTime(c.clicked_at)),
+        el('div', {}, `${c.rep_name || c.clicked_by || '—'}${c.rep_phone ? ` (${c.rep_phone})` : ''} → ${c.lead_phone || '—'}`)
+      );
+      callLog.appendChild(item);
+    }
+    if (!lead.call_click_log?.length) {
+      callLog.appendChild(el('p', { class: 'muted' }, t('no_call_clicks')));
     }
     $('#drawer-draft-box').hidden = true;
     $('#draft-copy-btn').hidden = true;
@@ -1197,8 +1304,108 @@
     rec.start();
   }
 
+  async function loadTeam() {
+    const { data } = await api('/api/crm/team');
+    if (!data?.ok) return;
+    const clock = $('#team-clock-label');
+    if (clock) {
+      clock.textContent = t('team_clock_fmt', { hour: String(data.california_hour ?? 0).padStart(2, '0') });
+    }
+    const grid = $('#team-grid');
+    clear(grid);
+    for (const rep of data.reps || []) {
+      const card = el('div', { class: `rep-card${rep.active ? '' : ' inactive'}` });
+      const head = el('div', { class: 'rep-card-head' });
+      const titleBox = el('div');
+      titleBox.append(el('strong', {}, rep.name), el('small', {}, rep.email || ''));
+      const statusBadge = el(
+        'span',
+        { class: `badge ${rep.on_shift_now ? 'on-shift' : 'off-shift'}` },
+        rep.on_shift_now ? t('badge_on_shift') : t('badge_off_shift')
+      );
+      head.append(titleBox, statusBadge);
+
+      const stats = el('div', { class: 'rep-stats' });
+      for (const [val, lbl] of [
+        [rep.assigned_leads || 0, t('rep_leads')],
+        [rep.call_clicks || 0, t('rep_clicks')],
+        [rep.leads_called || 0, t('rep_called')],
+      ]) {
+        const s = el('div', { class: 'rep-stat' });
+        s.append(el('strong', {}, String(val)), el('span', {}, lbl));
+        stats.appendChild(s);
+      }
+
+      const editRow = el('div', { class: 'rep-edit-row' });
+      const phoneLabel = el('label', { class: 'muted' }, t('rep_line_label'));
+      const phoneInput = el('input', { type: 'tel', value: rep.phone || '', maxlength: '40' });
+      const shiftSelect = el('select');
+      const optM = el('option', { value: 'morning' }, t('shift_morning'));
+      const optA = el('option', { value: 'afternoon' }, t('shift_afternoon'));
+      shiftSelect.append(optM, optA);
+      shiftSelect.value = rep.shift || 'morning';
+      editRow.append(phoneLabel, phoneInput, shiftSelect);
+
+      const actionsRow = el('div', { class: 'rep-actions-row' });
+      const toggleLabel = el('label', { class: 'rep-toggle' });
+      const toggleCb = el('input', { type: 'checkbox' });
+      toggleCb.checked = Boolean(rep.active);
+      toggleLabel.append(toggleCb, el('span', {}, t('rep_active')));
+
+      const saveBtn = el('button', { type: 'button', class: 'btn primary small' }, t('btn_save_rep'));
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        const { res } = await api(`/api/crm/team/${rep.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            phone: phoneInput.value.trim(),
+            shift: shiftSelect.value,
+            active: toggleCb.checked,
+          }),
+        });
+        saveBtn.disabled = false;
+        if (res.ok) {
+          saveBtn.textContent = t('btn_saved');
+          setTimeout(() => loadTeam(), 600);
+        }
+      });
+      toggleCb.addEventListener('change', async () => {
+        await api(`/api/crm/team/${rep.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ active: toggleCb.checked }),
+        });
+        await loadTeam();
+      });
+      actionsRow.append(toggleLabel, saveBtn);
+
+      const lastCall = rep.last_click_at ? el('small', { class: 'muted' }, `${t('th_timestamp')}: ${fmtCaTime(rep.last_click_at)}`) : el('small', { class: 'muted' }, t('call_clicks_zero'));
+      card.append(head, stats, editRow, actionsRow, lastCall);
+      grid.appendChild(card);
+    }
+
+    const body = $('#team-clicks-body');
+    clear(body);
+    for (const c of data.recent_clicks || []) {
+      const tr = el('tr');
+      tr.append(
+        el('td', {}, c.lead_name || c.lead_id),
+        el('td', {}, c.lead_phone || '—'),
+        el('td', {}, c.rep_name || '—'),
+        el('td', {}, c.rep_phone || '—'),
+        el('td', {}, c.clicked_by || '—'),
+        el('td', {}, fmtCaTime(c.clicked_at))
+      );
+      body.appendChild(tr);
+    }
+    if (!data.recent_clicks?.length) {
+      const tr = el('tr');
+      tr.appendChild(el('td', { colspan: '6', class: 'muted' }, t('no_call_clicks')));
+      body.appendChild(tr);
+    }
+  }
+
   async function refreshAll() {
-    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks()]);
+    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam()]);
   }
 
   checkAuth();

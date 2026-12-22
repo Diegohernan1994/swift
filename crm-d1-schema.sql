@@ -134,3 +134,31 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   tokens_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (usage_date, tenant_id)
 );
+
+CREATE TABLE IF NOT EXISTS sales_reps (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  shift TEXT NOT NULL CHECK(shift IN ('morning', 'afternoon')),
+  shift_start INTEGER NOT NULL DEFAULT 8,
+  shift_end INTEGER NOT NULL DEFAULT 14,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sales_reps_tenant ON sales_reps(tenant_id, shift);
+
+CREATE TABLE IF NOT EXISTS lead_call_clicks (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  rep_id TEXT NOT NULL DEFAULT '',
+  rep_name TEXT NOT NULL DEFAULT '',
+  rep_phone TEXT NOT NULL DEFAULT '',
+  lead_phone TEXT NOT NULL DEFAULT '',
+  clicked_by TEXT NOT NULL DEFAULT '',
+  clicked_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_call_clicks_lead ON lead_call_clicks(tenant_id, lead_id, clicked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_call_clicks_time ON lead_call_clicks(tenant_id, clicked_at DESC);

@@ -22,6 +22,7 @@ import {
   deleteSession,
   ensureDefaultTenant,
   exportLeadBatches,
+  getCaliforniaHour,
   getCrmAnalytics,
   getLead,
   getSession,
@@ -29,12 +30,16 @@ import {
   getUserByUsername,
   getWebAnalytics,
   listLeads,
+  listRecentCallClicks,
+  listSalesReps,
   listTasks,
   listWebhookEvents,
+  recordCallClick,
   recordVisit,
   registerWebhookEventAtomic,
   rotateWebhookSecret,
   updateLead,
+  updateSalesRep,
   updateTask,
 } from '../_crm_db.js';
 import {
@@ -424,6 +429,36 @@ export async function onRequest(context) {
     const lang = parsed.data.lang === 'es' ? 'es' : 'en';
     const draft = await draftFirstResponse(db, env, tid, lead, channel, lang);
     return jsonResponse(request, 200, { ok: true, ...draft });
+  }
+
+  if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'call-click') {
+    const click = await recordCallClick(db, tid, segments[1], session.full_name || session.username);
+    return click
+      ? jsonResponse(request, 201, { ok: true, click })
+      : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+  }
+
+  // Sales Team & Shifts
+  if (method === 'GET' && route === 'team') {
+    const [reps, recentClicks] = await Promise.all([
+      listSalesReps(db, tid),
+      listRecentCallClicks(db, tid, 50),
+    ]);
+    return jsonResponse(request, 200, {
+      ok: true,
+      california_hour: getCaliforniaHour(),
+      reps,
+      recent_clicks: recentClicks,
+    });
+  }
+
+  if (method === 'PATCH' && segments[0] === 'team' && segments[1]) {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const updated = await updateSalesRep(db, tid, segments[1], parsed.data);
+    return updated
+      ? jsonResponse(request, 200, { ok: true, rep: updated })
+      : jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
   }
 
   // Tasks
