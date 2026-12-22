@@ -489,9 +489,9 @@ function sourceKey(value) {
 
 const OVERDUE_MS = 60 * 60 * 1000;
 const SOURCE_SCORES = {
-  ai_audit: 20,
-  ai_chat: 18,
-  contact_form: 12,
+  ai_audit: 25,
+  ai_chat: 20,
+  contact_form: 15,
   webhook: 10,
   manual: 8,
 };
@@ -505,7 +505,7 @@ export function computeLeadScore(row) {
     reasons.push('email');
   }
   if (has(row.phone)) {
-    score += 20;
+    score += 25;
     reasons.push('phone');
   }
   if (has(row.company)) {
@@ -527,7 +527,7 @@ export function computeLeadScore(row) {
   const msgLen = (row.message || '').trim().length;
   const sumLen = (row.ai_summary || '').trim().length;
   if (msgLen >= 30 || sumLen >= 30) {
-    score += 10;
+    score += 15;
     reasons.push('details');
   }
   if (has(row.utm_source) || has(row.utm_campaign)) {
