@@ -138,6 +138,10 @@ export async function createSalesRep(db, tenantId, data) {
   await checkRep(db, tid, data);
   const name = sanitizeText(data.name || '', 120);
   if (!name) throw new Error('Sales rep name is required.');
+  const email = sanitizeText(data.email || '', 254).toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('A valid sales rep email is required for lead assignment alerts.');
+  }
   const shift = sanitizeEnum(String(data.shift || 'morning').toLowerCase(), VALID_SHIFTS, 'morning');
   const shiftStart = Number.isFinite(Number(data.shift_start))
     ? Math.max(0, Math.min(23, Math.trunc(Number(data.shift_start))))
@@ -147,7 +151,6 @@ export async function createSalesRep(db, tenantId, data) {
     : shift === 'morning' ? 14 : 21;
   const id = `${tid}_rep_${generateToken(8)}`;
   const now = utcNowIso();
-  const email = sanitizeText(data.email || '', 254);
   const phone = sanitizeText(data.phone || '', 40);
   const active = data.active === false || data.active === 0 ? 0 : 1;
   await db
@@ -230,8 +233,12 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     params.push(sanitizeText(patch.phone, 40));
   }
   if ('email' in patch) {
+    const cleanEmail = sanitizeText(patch.email || '', 254).toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('A valid sales rep email is required for lead assignment alerts.');
+    }
     updates.push('email = ?');
-    params.push(sanitizeText(patch.email, 254));
+    params.push(cleanEmail);
   }
   if ('shift' in patch && patch.shift !== existing.shift) {
     const sh = sanitizeEnum(patch.shift, VALID_SHIFTS, existing.shift);
@@ -1231,6 +1238,71 @@ export async function listSupportTickets(db, tenantId, limit = 30) {
       email_sent: Boolean(row.email_sent),
     };
   });
+}
+
+export async function notifyLeadAssigned(db, env, tenantId, lead) {
+  try {
+    if (!lead || !lead.assigned_to) return { sent: false, reason: 'No assigned rep.' };
+    const resendKey = typeof env?.RESEND_API_KEY === 'string' ? env.RESEND_API_KEY.trim() : '';
+    if (!resendKey) return { sent: false, reason: 'RESEND_API_KEY not configured.' };
+    const ownerEmail =
+      (typeof env?.OWNER_EMAIL === 'string' && env.OWNER_EMAIL.trim()) ||
+      (typeof env?.SUPPORT_EMAIL === 'string' && env.SUPPORT_EMAIL.trim()) ||
+      'ctapls2021@gmail.com';
+    const fromEmail =
+      (typeof env?.SUPPORT_FROM_EMAIL === 'string' && env.SUPPORT_FROM_EMAIL.trim()) ||
+      'Swift CRM <onboarding@resend.dev>';
+
+    const reps = await listSalesReps(db, tenantId);
+    const rep = reps.find((r) => normalize(r.name) === normalize(lead.assigned_to)) || null;
+    const recipients = Array.from(
+      new Set([ownerEmail, rep?.email || ''].map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))
+    );
+    if (!recipients.length) return { sent: false, reason: 'No valid recipients.' };
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const caTime = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZoneName: 'short',
+    }).format(new Date());
+    const utcTime = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+    const shiftText = rep ? `${rep.shift === 'morning' ? 'Morning (08:00–14:00 PT)' : 'Afternoon (14:00–21:00 PT)'}` : '—';
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: recipients,
+        subject: `[Swift CRM] Lead assigned: ${lead.name} → ${lead.assigned_to}`,
+        html:
+          `<div style="font-family:Arial,sans-serif;max-width:600px;color:#14131a">` +
+          `<h2 style="background:#0d0d11;color:#fff;padding:14px 18px;border-bottom:3px solid #7436bb;margin:0">New Lead Assigned</h2>` +
+          `<div style="padding:16px 18px;border:1px solid #e3deee">` +
+          `<p><strong>Lead:</strong> ${esc(lead.name)}</p>` +
+          `<p><strong>Phone:</strong> ${esc(lead.phone || '—')} &nbsp;|&nbsp; <strong>Email:</strong> ${esc(lead.email || '—')}</p>` +
+          `<p><strong>Company:</strong> ${esc(lead.company || '—')} &nbsp;|&nbsp; <strong>Interest:</strong> ${esc(lead.interest || '—')}</p>` +
+          `<p><strong>Score / Priority:</strong> ${esc(lead.lead_score ?? '—')}/100 (${esc(String(lead.priority || '').toUpperCase())})</p>` +
+          `<p><strong>Assigned Rep:</strong> ${esc(lead.assigned_to)} (${esc(shiftText)})</p>` +
+          `<p><strong>Time:</strong> ${esc(caTime)} (${esc(utcTime)})</p>` +
+          `<p style="margin-top:14px"><a href="https://swift.gdtwo.com/crm/" style="background:#7436bb;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px;font-weight:bold">Open Swift CRM</a></p>` +
+          `</div></div>`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    return { sent: res.ok, reason: res.ok ? 'ok' : `HTTP ${res.status}` };
+  } catch (err) {
+    return { sent: false, reason: err?.message || 'error' };
+  }
 }
 
 export async function updateSupportTicketStatus(db, tenantId, ticketId, status) {

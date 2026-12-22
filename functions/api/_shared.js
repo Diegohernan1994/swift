@@ -1,4 +1,4 @@
-import { createLead, ensureDefaultTenant } from './_crm_db.js';
+import { createLead, ensureDefaultTenant, notifyLeadAssigned } from './_crm_db.js';
 
 const buckets = new Map();
 
@@ -152,8 +152,9 @@ export async function deliverLead(request, env, lead) {
   if (env?.DB) {
     try {
       await ensureDefaultTenant(env.DB, 'swift-main');
-      await createLead(env.DB, 'swift-main', payload);
+      const createdLead = await createLead(env.DB, 'swift-main', payload);
       savedToD1 = true;
+      await notifyLeadAssigned(env.DB, env, 'swift-main', createdLead).catch(() => {});
     } catch {
       // Do not block external webhook if D1 tables aren't initialized yet
     }

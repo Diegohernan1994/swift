@@ -1457,7 +1457,7 @@
   const say = (es, en) => spanish() ? es : en;
   const chatReply = (text, tab) => appendCopilotMsg('assistant', text, tab);
   const flowSteps = {
-    create_rep: [['name', 'rep_name'], ['phone', 'rep_phone', true], ['shift', 'rep_shift'], ['email', 'rep_email', true]],
+    create_rep: [['name', 'rep_name'], ['phone', 'rep_phone', true], ['shift', 'rep_shift'], ['email', 'rep_email']],
     create_lead: [['name', 'lead_name'], ['phone', 'lead_phone', true], ['email', 'lead_email', true],
       ['company', 'lead_company', true], ['interest', 'lead_interest', true], ['deal_value', 'lead_value', true]],
     update_lead: [['lead', 'which_lead'], ['field', 'lead_field'], ['value', 'lead_val']],
@@ -1596,7 +1596,7 @@
       const match = await findContact(field === 'lead' ? 'lead' : 'rep', raw);
       if (!match) return;
       if (field === 'assigned_to') {
-        if (!match.active) return chatReply(say('Elegí un vendedor activo.', 'Choose an active rep.'));
+        if (!match.active) return chatReply(say(`${match.name} está INACTIVO (vacaciones / licencia / pausado). Elegí un vendedor activo o activalo primero en "Editar vendedor".`, `${match.name} is INACTIVE (vacation / sick leave / paused). Choose an active rep or reactivate them first with "Edit rep".`));
         f.data.assigned_to = match.name;
         f.ownerId = match.id;
       } else {

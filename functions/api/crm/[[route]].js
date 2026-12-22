@@ -39,6 +39,7 @@ import {
   listSupportTickets,
   listTasks,
   listWebhookEvents,
+  notifyLeadAssigned,
   recordCallClick,
   recordVisit,
   resolveOwner,
@@ -403,7 +404,8 @@ export async function onRequest(context) {
     const error = await leadError(db, tid, parsed.data);
     if (error) return jsonResponse(request, 400, { ok: false, error });
     const lead = await createLead(db, tid, { source: 'manual', ...parsed.data });
-    return jsonResponse(request, 201, { ok: true, lead });
+    const emailNotify = await notifyLeadAssigned(db, env, tid, lead);
+    return jsonResponse(request, 201, { ok: true, lead, assignmentEmailSent: emailNotify.sent });
   }
 
   if (method === 'GET' && route === 'leads/export') {
@@ -423,9 +425,15 @@ export async function onRequest(context) {
       if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
       const error = await leadError(db, tid, parsed.data, leadId);
       if (error) return jsonResponse(request, 400, { ok: false, error });
+      const prev = await getLead(db, tid, leadId);
       const updated = await updateLead(db, tid, leadId, parsed.data);
+      let assignmentEmailSent = false;
+      if (updated && updated.assigned_to && prev && updated.assigned_to !== prev.assigned_to) {
+        const emailNotify = await notifyLeadAssigned(db, env, tid, updated);
+        assignmentEmailSent = emailNotify.sent;
+      }
       return updated
-        ? jsonResponse(request, 200, { ok: true, lead: updated })
+        ? jsonResponse(request, 200, { ok: true, lead: updated, assignmentEmailSent })
         : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
     }
     if (method === 'DELETE') {
