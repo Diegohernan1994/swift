@@ -165,8 +165,58 @@
               <div class="agent-intro">
                 <div class="agent-emblem" aria-hidden="true">
                   <i></i><i></i><i></i><i></i>
-                  <span class="agent-avatar" aria-hidden="true">
-                    <svg class="swifty-crm-svg" viewBox="0 0 120 120"><use href="#ci-mascot"/></svg>
+                  <span class="agent-avatar" id="crm-swifty-avatar" role="img" aria-label="Agente Swift">
+                    <svg class="swifty-crm-svg" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        <linearGradient id="crm-hero-plum" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
+                          <stop offset="0" stop-color="#8B46DC" />
+                          <stop offset="0.55" stop-color="#7436BB" />
+                          <stop offset="1" stop-color="#CA34FF" />
+                        </linearGradient>
+                        <linearGradient id="crm-hero-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
+                          <stop offset="0" stop-color="#FFC43D" />
+                          <stop offset="1" stop-color="#F28500" />
+                        </linearGradient>
+                      </defs>
+                      <ellipse class="sm-shadow" cx="60" cy="111" rx="26" ry="3.8" fill="#9358fc" opacity=".28" />
+                      <g class="sm-float">
+                        <g class="sm-body">
+                          <path class="sm-wing-l" d="M32 61C16 65 10 86 18 92C25 98 33 87 37 78Z" fill="url(#crm-hero-plum)" />
+                          <path class="sm-wing-r" d="M86 62C101 62 107 49 111 56C115 65 106 82 86 82Z" fill="url(#crm-hero-plum)" />
+                          <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#crm-hero-plum)" />
+                          <g class="sm-crest">
+                            <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#CA34FF" />
+                            <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#7436BB" />
+                          </g>
+                          <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
+                          <path class="sm-bolt" d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#7436BB" />
+                          <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#C497FF" stroke-width="3.2" stroke-linecap="round" />
+                          <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+                          <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+                          <circle class="sm-led" cx="91.5" cy="54" r="2.1" fill="#34D399" />
+                          <g class="sm-face">
+                            <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.6" />
+                            <g class="sm-eyes">
+                              <g class="sm-eye-l">
+                                <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                                <g class="sm-pupil">
+                                  <circle cx="49.4" cy="51.2" r="2.1" fill="#CA34FF" />
+                                  <circle cx="50.4" cy="49.9" r="0.85" fill="#FFFFFF" />
+                                </g>
+                              </g>
+                              <g class="sm-eye-r">
+                                <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                                <g class="sm-pupil">
+                                  <circle cx="72.4" cy="51.2" r="2.1" fill="#CA34FF" />
+                                  <circle cx="73.4" cy="49.9" r="0.85" fill="#FFFFFF" />
+                                </g>
+                              </g>
+                            </g>
+                            <path class="sm-beak" d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#crm-hero-beak)" />
+                          </g>
+                        </g>
+                      </g>
+                    </svg>
                   </span>
                 </div>
                 <h2 id="copilot-welcome-msg"><span data-i18n="agent_greeting">What shall we explore</span> <em data-i18n="agent_today">today?</em></h2>

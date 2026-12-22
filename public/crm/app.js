@@ -1954,5 +1954,99 @@
     await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam()]);
   }
 
+  function initSwiftyLife() {
+    const avatar = $('#crm-swifty-avatar');
+    if (!avatar || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const bodyEl = avatar.querySelector('.sm-body');
+    const faceEl = avatar.querySelector('.sm-face');
+    const pupils = Array.from(avatar.querySelectorAll('.sm-pupil'));
+    const shadowEl = avatar.querySelector('.sm-shadow');
+    const inputEl = $('#copilot-input');
+    if (!bodyEl || !faceEl) return;
+
+    let tx = 0, ty = 0;
+    let cx = 0, cy = 0;
+    let rafId = 0;
+    let typingFocus = false;
+
+    const tick = () => {
+      cx += (tx - cx) * 0.14;
+      cy += (ty - cy) * 0.14;
+      const bodyX = cx * 3.5;
+      const bodyY = cy * 2.5;
+      const tilt = cx * 7;
+      bodyEl.style.transform = `translate(${bodyX.toFixed(2)}px, ${bodyY.toFixed(2)}px) rotate(${tilt.toFixed(2)}deg)`;
+      faceEl.style.transform = `translate(${(cx * 3.2).toFixed(2)}px, ${(cy * 2.2).toFixed(2)}px)`;
+      for (const p of pupils) {
+        p.style.transform = `translate(${(cx * 2.4).toFixed(2)}px, ${(cy * 1.9).toFixed(2)}px)`;
+      }
+      if (shadowEl) {
+        shadowEl.style.transform = `translateX(${(-cx * 3).toFixed(2)}px)`;
+      }
+      if (Math.abs(tx - cx) > 0.005 || Math.abs(ty - cy) > 0.005) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    document.addEventListener('pointermove', (ev) => {
+      if (typingFocus || state.activeTab !== 'agent') return;
+      const r = avatar.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const mx = r.left + r.width / 2;
+      const my = r.top + r.height / 2;
+      const dx = ev.clientX - mx;
+      const dy = ev.clientY - my;
+      const dist = Math.hypot(dx, dy) || 1;
+      const strength = Math.min(1, dist / 220);
+      tx = (dx / dist) * strength;
+      ty = (dy / dist) * strength;
+      schedule();
+    }, { passive: true });
+
+    document.addEventListener('pointerleave', () => {
+      if (typingFocus) return;
+      tx = 0;
+      ty = 0;
+      schedule();
+    });
+
+    if (inputEl) {
+      inputEl.addEventListener('focus', () => {
+        typingFocus = true;
+        avatar.classList.add('is-listening');
+        tx = 0;
+        ty = 0.85;
+        schedule();
+      });
+      inputEl.addEventListener('input', () => {
+        const len = inputEl.value.length;
+        tx = Math.max(-0.55, Math.min(0.55, (len % 30 - 15) / 28));
+        ty = 0.85;
+        schedule();
+      });
+      inputEl.addEventListener('blur', () => {
+        typingFocus = false;
+        avatar.classList.remove('is-listening');
+        tx = 0;
+        ty = 0;
+        schedule();
+      });
+    }
+
+    avatar.addEventListener('click', () => {
+      avatar.classList.remove('is-hop');
+      void avatar.offsetWidth;
+      avatar.classList.add('is-hop');
+      setTimeout(() => avatar.classList.remove('is-hop'), 600);
+    });
+  }
+
+  initSwiftyLife();
   checkAuth();
 })();

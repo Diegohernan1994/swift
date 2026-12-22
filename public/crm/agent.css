@@ -121,16 +121,90 @@
   content: ""; position: absolute; inset: -50% -20%; z-index: -1;
   background: radial-gradient(ellipse closest-side, #9445fb4d, #682ddb17 65%, transparent);
 }
-.swifty-crm-svg { width: 100%; height: 100%; display: block; }
-.agent-avatar { display: grid; place-items: center; white-space: normal; height: 8.25rem; width: 8.25rem; }
+.swifty-crm-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.agent-avatar { display: grid; place-items: center; white-space: normal; height: 8.25rem; width: 8.25rem; cursor: pointer; }
 .agent-emblem i {
   position: absolute; width: .85rem; height: .85rem;
   background: #dcb8ff; clip-path: polygon(50% 0%, 62% 36%, 100% 50%, 62% 64%, 50% 100%, 38% 64%, 0 50%, 38% 36%);
+  animation: sm-twinkle 3.2s ease-in-out infinite;
 }
-.agent-emblem i:nth-child(1) { left: 13%; top: 24%; }
-.agent-emblem i:nth-child(2) { right: 9%; top: 14%; width: 1.15rem; height: 1.15rem; }
-.agent-emblem i:nth-child(3) { left: 2%; top: 68%; width: .55rem; height: .55rem; }
-.agent-emblem i:nth-child(4) { right: 14%; top: 79%; width: .65rem; height: .65rem; }
+.agent-emblem i:nth-child(1) { left: 13%; top: 24%; animation-delay: 0s; }
+.agent-emblem i:nth-child(2) { right: 9%; top: 14%; width: 1.15rem; height: 1.15rem; animation-delay: .8s; }
+.agent-emblem i:nth-child(3) { left: 2%; top: 68%; width: .55rem; height: .55rem; animation-delay: 1.6s; }
+.agent-emblem i:nth-child(4) { right: 14%; top: 79%; width: .65rem; height: .65rem; animation-delay: 2.3s; }
+
+/* Living Swifty mascot animations & cursor tracking */
+.sm-float { animation: sm-bob 3.4s ease-in-out infinite; transform-origin: 60px 66px; }
+.sm-body { transform-origin: 60px 72px; transition: transform .08s linear; will-change: transform; }
+.sm-shadow { transform-origin: 60px 111px; animation: sm-shadow-bob 3.4s ease-in-out infinite; }
+.sm-wing-r { transform-origin: 86px 72px; animation: sm-wave 4.6s ease-in-out infinite; }
+.sm-wing-l { transform-origin: 34px 72px; animation: sm-wing-idle 3.4s ease-in-out infinite; }
+.sm-crest { transform-origin: 60px 27px; animation: sm-crest-bob 3.4s ease-in-out infinite; }
+.sm-led { animation: sm-led-pulse 2.2s ease-in-out infinite; }
+.sm-bolt { animation: sm-bolt-glow 3.6s ease-in-out infinite; }
+.sm-eyes { transform-origin: 60px 52px; animation: sm-blink 4.8s ease-in-out infinite; }
+.sm-face, .sm-pupil { will-change: transform; }
+
+.agent-avatar:hover .sm-wing-r { animation: sm-wave-fast .7s ease-in-out infinite; }
+.agent-avatar:hover .sm-crest { transform: rotate(-6deg) scale(1.06); }
+.agent-avatar.is-hop .sm-float { animation: sm-hop .55s cubic-bezier(.34, 1.56, .64, 1); }
+.agent-avatar.is-hop .sm-eye-r { transform-origin: 71.5px 52px; transform: scaleY(.18); transition: transform .12s; }
+.agent-avatar.is-listening .sm-led { fill: #c497ff; animation-duration: 1s; }
+
+@keyframes sm-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes sm-shadow-bob {
+  0%, 100% { transform: scaleX(1); opacity: .28; }
+  50% { transform: scaleX(.82); opacity: .16; }
+}
+@keyframes sm-wave {
+  0%, 62%, 100% { transform: rotate(0deg); }
+  68% { transform: rotate(-18deg); }
+  74% { transform: rotate(8deg); }
+  80% { transform: rotate(-16deg); }
+  88% { transform: rotate(0deg); }
+}
+@keyframes sm-wave-fast {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(10deg); }
+}
+@keyframes sm-wing-idle {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes sm-crest-bob {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4deg); }
+}
+@keyframes sm-led-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+@keyframes sm-bolt-glow {
+  0%, 100% { fill: #7436BB; }
+  50% { fill: #b84dff; }
+}
+@keyframes sm-blink {
+  0%, 44%, 48%, 92%, 96%, 100% { transform: scaleY(1); }
+  46%, 94% { transform: scaleY(.1); }
+}
+@keyframes sm-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: .88; }
+  50% { transform: scale(.65) rotate(18deg); opacity: .35; }
+}
+@keyframes sm-hop {
+  0% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-16px) scale(1.06, .94); }
+  60% { transform: translateY(2px) scale(.96, 1.04); }
+  100% { transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-emblem i, .sm-float, .sm-shadow, .sm-wing-r, .sm-wing-l, .sm-crest, .sm-led, .sm-bolt, .sm-eyes {
+    animation: none !important;
+  }
+}
 .agent-intro h2 {
   font-size: clamp(2.4rem, 4vw, 3.9rem); font-weight: 600; letter-spacing: -.045em;
   line-height: 1.06; padding: 0 .6rem; text-wrap: balance;
