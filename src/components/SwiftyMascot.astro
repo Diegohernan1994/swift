@@ -215,8 +215,9 @@
       <button type="button" class="askb__chip">Put a 24/7 AI mascot on my site</button>
     </div>
 
-    <button type="button" class="handoff-open" id="handoff-open-btn" aria-controls="swift-ai-handoff" hidden>
-      Schedule a call
+    <!-- Always-visible Quick Form Bar -->
+    <button type="button" class="handoff-open" id="handoff-open-btn" aria-controls="swift-ai-handoff" aria-expanded="false">
+      Schedule a Discovery Call
     </button>
     <!-- Inline Discovery Call Handoff (triggered by Swifty when ready) -->
     <form class="askb__handoff" id="swift-ai-handoff" hidden>
@@ -646,15 +647,23 @@
     area?.focus();
   });
   handoffOpenBtn?.addEventListener('click', () => {
-    handoffOpenBtn.hidden = true;
+    setHandoffLanguage();
+    const isHidden = handoffForm ? handoffForm.hidden : true;
     if (handoffForm) {
-      handoffForm.hidden = false;
-      handoffForm.scrollTop = 0;
+      handoffForm.hidden = !isHidden;
+      handoffOpenBtn.setAttribute('aria-expanded', String(isHidden));
+      if (isHidden) {
+        handoffForm.scrollTop = 0;
+        handoffForm.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+      }
     }
   });
   handoffHideBtn?.addEventListener('click', () => {
     if (handoffForm) handoffForm.hidden = true;
-    if (handoffOpenBtn) handoffOpenBtn.hidden = false;
+    if (handoffOpenBtn) {
+      handoffOpenBtn.hidden = false;
+      handoffOpenBtn.setAttribute('aria-expanded', 'false');
+    }
   });
 
   document.querySelectorAll('[data-open-swift-ai]').forEach((el) => {
@@ -890,7 +899,11 @@
 
     if (!overrideText && area) area.value = '';
     if (handoffForm && !handoffForm.querySelector('button:disabled')) handoffForm.hidden = true;
-    if (handoffOpenBtn) handoffOpenBtn.hidden = true;
+    if (handoffOpenBtn) {
+      handoffOpenBtn.hidden = false;
+      handoffOpenBtn.textContent = copy('Schedule a Discovery Call', 'Agendar una llamada');
+      handoffOpenBtn.setAttribute('aria-expanded', 'false');
+    }
 
     // Transition from Greeting (!started) to Conversation Log (started)
     if (panel) panel.setAttribute('data-started', 'true');
@@ -997,8 +1010,9 @@
         if (handoffStatus) handoffStatus.textContent = '';
         const compact = matchMedia('(max-width: 540px) and (max-height: 510px)').matches;
         if (handoffOpenBtn) {
-          handoffOpenBtn.textContent = copy('Schedule a call', 'Agendar una llamada');
-          handoffOpenBtn.hidden = !compact;
+          handoffOpenBtn.textContent = copy('Schedule a Discovery Call', 'Agendar una llamada');
+          handoffOpenBtn.hidden = false;
+          handoffOpenBtn.setAttribute('aria-expanded', String(!compact));
         }
         handoffForm.hidden = compact;
         handoffForm.scrollTop = 0;
@@ -1512,8 +1526,7 @@
     min-width: 0;
   }
   .handoff-open[hidden] { display: none; }
-  .handoff-open { margin: .25rem .75rem; }
-  .askb:has(.handoff-open:not([hidden])) .askb__chips { display: none; }
+  .handoff-open { margin: .15rem .75rem .35rem; align-self: flex-start; }
   .handoff-open, .handoff-submit {
     background: var(--purple);
     color: #fff;

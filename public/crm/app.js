@@ -1,5 +1,36 @@
 ﻿(() => {
   const STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
+  const DEFAULT_KANBAN_STAGES = ['new', 'qualified', 'won', 'lost'];
+  const KANBAN_PREFS_KEY = 'swift_crm_kanban_prefs';
+  const loadKanbanPrefs = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KANBAN_PREFS_KEY) || 'null');
+      if (saved && Array.isArray(saved.stages) && saved.stages.length) {
+        return {
+          stages: STAGES.filter((s) => saved.stages.includes(s)),
+          fields: {
+            value: saved.fields?.value !== false,
+            priority: saved.fields?.priority !== false,
+            source: Boolean(saved.fields?.source),
+          },
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      stages: [...DEFAULT_KANBAN_STAGES],
+      fields: { value: true, priority: true, source: false },
+    };
+  };
+  const saveKanbanPrefs = (prefs) => {
+    try {
+      localStorage.setItem(KANBAN_PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const kanbanPrefs = loadKanbanPrefs();
   const TAB_TITLE_KEYS = {
     overview: 'nav_overview',
     leads: 'nav_leads',
@@ -389,9 +420,56 @@
   }
 
   function renderKanban() {
+    const stageChips = $('#kanban-stage-chips');
+    const fieldChips = $('#kanban-field-chips');
+    if (stageChips) {
+      clear(stageChips);
+      for (const st of STAGES) {
+        const active = kanbanPrefs.stages.includes(st);
+        const count = state.board.filter((l) => l.status === st).length;
+        const chip = el(
+          'button',
+          { type: 'button', class: `kb-chip ${active ? 'active' : ''}`, 'aria-pressed': String(active) },
+          `${active ? '✓ ' : '+ '}${stageLabel(st)}${!active && count ? ` (${count})` : ''}`
+        );
+        chip.addEventListener('click', () => {
+          if (active && kanbanPrefs.stages.length <= 1) return;
+          kanbanPrefs.stages = active
+            ? kanbanPrefs.stages.filter((s) => s !== st)
+            : STAGES.filter((s) => kanbanPrefs.stages.includes(s) || s === st);
+          saveKanbanPrefs(kanbanPrefs);
+          renderKanban();
+        });
+        stageChips.appendChild(chip);
+      }
+    }
+    if (fieldChips) {
+      clear(fieldChips);
+      const defs = [
+        ['value', 'kb_mod_value'],
+        ['priority', 'kb_mod_priority'],
+        ['source', 'kb_mod_source'],
+      ];
+      for (const [key, i18nKey] of defs) {
+        const active = Boolean(kanbanPrefs.fields[key]);
+        const chip = el(
+          'button',
+          { type: 'button', class: `kb-chip ${active ? 'active' : ''}`, 'aria-pressed': String(active) },
+          `${active ? '✓ ' : '+ '}${t(i18nKey)}`
+        );
+        chip.addEventListener('click', () => {
+          kanbanPrefs.fields[key] = !active;
+          saveKanbanPrefs(kanbanPrefs);
+          renderKanban();
+        });
+        fieldChips.appendChild(chip);
+      }
+    }
+
     const board = $('#kanban-board');
     clear(board);
-    for (const stage of STAGES) {
+    const activeStages = STAGES.filter((s) => kanbanPrefs.stages.includes(s));
+    for (const stage of activeStages) {
       const items = state.board.filter((l) => l.status === stage);
       const totalVal = items.reduce((acc, l) => acc + Number(l.deal_value || 0), 0);
       const col = el('div', { class: 'kanban-col' });
@@ -404,27 +482,35 @@
         card.addEventListener('click', () => openLeadDrawer(lead.id));
         card.append(
           el('strong', {}, lead.name),
-          el('span', { class: 'muted' }, lead.company || lead.interest || sourceLabel(lead.source)),
-          el('div', {}, `${fmtMoney(lead.deal_value)} · ${priorityLabel(lead.priority).toUpperCase()}`)
+          el('span', { class: 'muted' }, lead.company || lead.interest || sourceLabel(lead.source))
         );
+        const metaParts = [];
+        if (kanbanPrefs.fields.value) metaParts.push(fmtMoney(lead.deal_value));
+        if (kanbanPrefs.fields.priority) metaParts.push(priorityLabel(lead.priority).toUpperCase());
+        if (metaParts.length) card.appendChild(el('div', {}, metaParts.join(' · ')));
+        if (kanbanPrefs.fields.source) {
+          card.appendChild(
+            el('div', { class: 'muted' }, [sourceLabel(lead.source), lead.utm_source].filter(Boolean).join(' / '))
+          );
+        }
         const actions = el('div', { class: 'kanban-card-actions' });
-        const idx = STAGES.indexOf(stage);
+        const idx = activeStages.indexOf(stage);
         if (idx > 0) {
           const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, '←');
           prevBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx - 1] }) });
+            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: activeStages[idx - 1] }) });
             await refreshAll();
           });
           actions.appendChild(prevBtn);
         } else {
           actions.appendChild(el('span'));
         }
-        if (idx < STAGES.length - 1) {
+        if (idx < activeStages.length - 1) {
           const nextBtn = el('button', { type: 'button', class: 'btn primary small' }, '→');
           nextBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: STAGES[idx + 1] }) });
+            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: activeStages[idx + 1] }) });
             await refreshAll();
           });
           actions.appendChild(nextBtn);

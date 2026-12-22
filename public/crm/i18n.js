@@ -223,6 +223,11 @@
       btn_open_tab: 'Open {tab} →',
       copilot_err: 'Could not reach Copilot.',
       copilot_no_voice: 'Voice input is not supported in this browser. Type your question below.',
+      kb_stages_label: 'Columns:',
+      kb_fields_label: 'Card modules:',
+      kb_mod_value: 'Deal Value',
+      kb_mod_priority: 'Priority',
+      kb_mod_source: 'Source / UTM',
     },
     es: {
       // Auth
@@ -447,6 +452,11 @@
       btn_open_tab: 'Abrir {tab} →',
       copilot_err: 'No se pudo conectar con el Copilot.',
       copilot_no_voice: 'Este navegador no soporta dictado por voz. Escribí tu consulta abajo.',
+      kb_stages_label: 'Columnas:',
+      kb_fields_label: 'Módulos en tarjeta:',
+      kb_mod_value: 'Valor ($)',
+      kb_mod_priority: 'Prioridad',
+      kb_mod_source: 'Origen / UTM',
     },
   };
 
