@@ -6,18 +6,18 @@ import { getCrmAnalytics, getWebAnalytics, listLeads, recordAiTokens, reserveAiQ
 import { sanitizeEnum, sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
 
-const VALID_TABS = ['overview', 'leads', 'pipeline', 'crm-analytics', 'web-analytics', 'webhooks', 'tasks', ''];
+const VALID_TABS = ['agent', 'overview', 'leads', 'pipeline', 'crm-analytics', 'web-analytics', 'webhooks', 'tasks', ''];
 
 const CRM_USER_MANUAL = `
-Swift Mini-CRM User Guide:
+Swift CRM User Guide:
+- Agente Swift tab (default): Ask about your leads, metrics, site visits, or how to use the CRM by text or voice.
 - Overview tab: Executive KPIs (total leads, new/uncontacted, qualified, won, conversion rate, pipeline value, 30-day web visits, average dwell time) and recent activity.
 - Leads & Contacts tab: Search by name/email/phone/company/UTM, filter by status/source/priority, click any row to open the Full Detail Drawer (contact details, message, AI summary, UTMs, IP, User-Agent, notes, tasks), add manual leads, or click Export CSV / Export JSON.
-- Pipeline tab: Visual Kanban board across New -> Contacted -> Qualified -> Proposal -> Won -> Lost with deal values and quick stage changes.
+- Pipeline tab: Visual Kanban board with default core columns (New, Qualified, Won, Lost) plus toggleable modules (Contacted, Proposal, Deal Value, Priority, Source/UTM).
 - CRM Analytics tab: Conversion funnel, leads by source (contact_form, ai_chat, ai_audit, webhook, manual), top interests, UTM campaign performance, and daily lead trends.
 - Web Analytics tab: Site pageviews, unique visitors, average dwell time, scroll depth, traffic origins (referrer & UTM), device/browser/OS breakdown, country/city geo breakdown, top pages, CTA click events, and live recent visits.
 - Webhooks & Integrations tab: Copy Lead Webhook URL & secret, copy Analytics Webhook URL & secret, rotate secrets securely (HMAC-SHA256 + timestamp + event-id anti-replay), run a 1-click Test Webhook, and inspect the Webhook Event Log.
 - Tasks tab: Track open and completed follow-up reminders linked to leads.
-- Voice Copilot: Click the Mic button to ask any question by voice about your leads, analytics, or how to use the CRM, and toggle Auto-Speak to hear spoken answers.
 `.trim();
 
 export function validateCopilotResponse(raw) {
@@ -35,9 +35,10 @@ export function validateCopilotResponse(raw) {
 }
 
 async function buildSnapshot(db, tenantId) {
-  const [crm, web] = await Promise.all([
+  const [crm, web, leads] = await Promise.all([
     getCrmAnalytics(db, tenantId, 30),
     getWebAnalytics(db, tenantId, 30),
+    listLeads(db, tenantId, { limit: 30 }),
   ]);
 
   return {
@@ -52,6 +53,18 @@ async function buildSnapshot(db, tenantId) {
       open_tasks: crm.open_tasks,
       by_source: crm.by_source,
     },
+    recent_leads: (leads || []).map((l) => ({
+      name: l.name,
+      company: l.company,
+      email: l.email,
+      phone: l.phone,
+      status: l.status,
+      priority: l.priority,
+      source: l.source,
+      interest: l.interest,
+      deal_value: l.deal_value,
+      created_at: l.created_at,
+    })),
     web_analytics_30d: {
       pageviews: web.pageviews,
       unique_visitors: web.unique_visitors,
@@ -179,7 +192,7 @@ export async function askCrmCopilot(db, env, tenantId, question, history = []) {
     'STRICT RULES:\n' +
     '1. Answer ONLY using the live CRM data snapshot and the Swift CRM User Guide below.\n' +
     '2. If the user asks about anything unrelated to this CRM, its leads, its analytics, or how to use the CRM, politely refuse and state you only answer questions about Swift CRM.\n' +
-    '3. You have aggregate statistics only. For an individual lookup, suggest typing "Find" followed by the full name or email. Never fabricate contacts or numbers.\n' +
+    '3. Use recent_leads inside LIVE CRM SNAPSHOT to directly list real contacts when asked (e.g. "what contacts do we have?" / "¿qué contactos tenemos?" / hottest leads). For searching beyond the latest 30, suggest typing "Find" (in English) or "Buscar" (in Spanish) followed by the name or email. Never fabricate contacts or numbers.\n' +
     '4. Match the user language (Spanish or English). Keep replies concise and voice-friendly (2-5 sentences).\n' +
     '5. Return ONLY valid JSON: {"reply": string, "suggestedTab": one of ["overview","leads","pipeline","crm-analytics","web-analytics","webhooks","tasks",""], "suggestedPrompts": [up to 3 short strings]}.\n\n' +
     `${CRM_USER_MANUAL}\n\nLIVE CRM SNAPSHOT:\n${JSON.stringify(snapshot)}`;
