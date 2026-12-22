@@ -347,6 +347,26 @@ tbody tr.clickable:hover { background: #faf8fe; }
 .rep-mini-card { background: #faf9fd; border: 1px solid var(--border); padding: .7rem .85rem; display: grid; gap: .25rem; font-size: .86rem; }
 .call-action-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 
+/* Support Reports */
+.support-form { display: grid; gap: 1rem; }
+.sup-previews { display: flex; flex-wrap: wrap; gap: .65rem; }
+.sup-thumb { position: relative; width: 6.5rem; height: 4.75rem; border: 1px solid var(--border); background: #faf9fd; overflow: hidden; }
+.sup-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+.sup-thumb button {
+  position: absolute; top: 2px; right: 2px; width: 1.35rem; height: 1.35rem;
+  border: 0; background: rgb(13 13 17 / 82%); color: #fff; font-weight: 800; font-size: .8rem; line-height: 1;
+}
+.sup-ticket {
+  border: 1px solid var(--border); border-left: 4px solid var(--purple);
+  background: #fff; padding: .9rem 1rem; display: grid; gap: .5rem;
+}
+.sup-ticket.resolved { opacity: .72; border-left-color: var(--ok); }
+.sup-ticket-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; flex-wrap: wrap; }
+.sup-ticket-meta { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.sup-ticket-body { white-space: pre-wrap; font-size: .9rem; color: var(--text); }
+.badge.urgent { background: #ffe4e8; color: var(--danger); border: 1px solid #f7b3bf; }
+.badge.resolved { background: #e3f7ee; color: var(--ok); border: 1px solid #a9e4c9; }
+
 /* Bars & Trend Chart */
 .bars-list { display: grid; gap: .75rem; }
 .bar-row { display: grid; gap: .3rem; }

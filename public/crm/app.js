@@ -41,6 +41,7 @@
     'web-analytics': 'nav_web_analytics',
     webhooks: 'nav_webhooks',
     tasks: 'nav_tasks',
+    support: 'nav_support',
   };
 
   const t = (key, vars) => (window.SwiftI18n ? window.SwiftI18n.t(key, vars) : key);
@@ -1951,7 +1952,158 @@
   }
 
   async function refreshAll() {
-    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam()]);
+    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam(), loadSupport()]);
+  }
+
+  // ---------- Support Reports & Screenshot Uploads ----------
+  let supportAttachments = [];
+
+  function compressImageToDataUrl(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1400;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const out = canvas.toDataURL('image/jpeg', 0.82);
+          resolve({ name: file.name.replace(/\.[^.]+$/, '') + '.jpg', type: 'image/jpeg', dataUrl: out });
+        };
+        img.onerror = () => resolve(null);
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderSupportPreviews() {
+    const box = $('#support-previews');
+    if (!box) return;
+    clear(box);
+    supportAttachments.forEach((att, idx) => {
+      const wrap = el('div', { class: 'sup-thumb' });
+      const img = el('img', { src: att.dataUrl, alt: att.name });
+      img.addEventListener('click', () => window.open(att.dataUrl, '_blank', 'noopener'));
+      const rm = el('button', { type: 'button', 'aria-label': 'Remove' }, '×');
+      rm.addEventListener('click', () => {
+        supportAttachments.splice(idx, 1);
+        renderSupportPreviews();
+      });
+      wrap.append(img, rm);
+      box.appendChild(wrap);
+    });
+  }
+
+  const supportFilesInput = $('#support-files');
+  if (supportFilesInput) {
+    supportFilesInput.addEventListener('change', async () => {
+      const files = Array.from(supportFilesInput.files || []).filter((f) => f.type.startsWith('image/'));
+      for (const f of files) {
+        if (supportAttachments.length >= 3) break;
+        const compressed = await compressImageToDataUrl(f);
+        if (compressed) supportAttachments.push(compressed);
+      }
+      supportFilesInput.value = '';
+      renderSupportPreviews();
+    });
+  }
+
+  async function loadSupport() {
+    const list = $('#support-list');
+    if (!list) return;
+    const { data } = await api('/api/crm/support');
+    if (!data?.ok) return;
+    const dest = $('#support-dest-label');
+    if (dest) dest.textContent = t('support_sub', { email: data.supportEmail || 'ctapls2021@gmail.com' });
+    clear(list);
+    const tickets = data.tickets || [];
+    if (!tickets.length) {
+      list.appendChild(el('p', { class: 'muted' }, t('sup_empty')));
+      return;
+    }
+    for (const tk of tickets) {
+      const card = el('div', { class: `sup-ticket${tk.status === 'resolved' ? ' resolved' : ''}` });
+      const head = el('div', { class: 'sup-ticket-head' });
+      const left = el('div');
+      left.append(
+        el('strong', {}, tk.subject),
+        el('div', { class: 'muted' }, `${tk.reporter_name || tk.reporter_username || 'User'} · ${fmtCaTime(tk.created_at)}`)
+      );
+      const meta = el('div', { class: 'sup-ticket-meta' });
+      meta.append(
+        el('span', { class: `badge${tk.priority === 'urgent' ? ' urgent' : ''}` }, t(`sup_pri_${tk.priority}`) || tk.priority),
+        el('span', { class: 'badge' }, t(`sup_cat_${tk.category}`) || tk.category),
+        el('span', { class: `badge${tk.email_sent ? ' resolved' : ''}` }, tk.email_sent ? t('sup_email_sent') : t('sup_email_pending'))
+      );
+      const toggleBtn = el('button', { type: 'button', class: 'btn ghost small' }, tk.status === 'resolved' ? t('sup_reopen') : t('sup_resolve'));
+      toggleBtn.addEventListener('click', async () => {
+        await api(`/api/crm/support/${tk.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: tk.status === 'resolved' ? 'open' : 'resolved' }),
+        });
+        await loadSupport();
+      });
+      meta.appendChild(toggleBtn);
+      head.append(left, meta);
+      card.append(head, el('div', { class: 'sup-ticket-body' }, tk.message));
+      if (Array.isArray(tk.attachments) && tk.attachments.length) {
+        const thumbs = el('div', { class: 'sup-previews' });
+        for (const att of tk.attachments) {
+          const wrap = el('div', { class: 'sup-thumb' });
+          const img = el('img', { src: att.dataUrl, alt: att.name || 'Screenshot' });
+          img.addEventListener('click', () => window.open(att.dataUrl, '_blank', 'noopener'));
+          wrap.appendChild(img);
+          thumbs.appendChild(wrap);
+        }
+        card.appendChild(thumbs);
+      }
+      list.appendChild(card);
+    }
+  }
+
+  const supportForm = $('#support-form');
+  if (supportForm) {
+    supportForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = $('#support-submit-btn');
+      const status = $('#support-status');
+      btn.disabled = true;
+      status.textContent = t('sup_sending');
+      try {
+        const fd = new FormData(supportForm);
+        const { res, data } = await api('/api/crm/support', {
+          method: 'POST',
+          body: JSON.stringify({
+            subject: fd.get('subject'),
+            category: fd.get('category'),
+            priority: fd.get('priority'),
+            message: fd.get('message'),
+            attachments: supportAttachments,
+          }),
+        });
+        if (!res.ok || !data?.ok) {
+          status.textContent = data?.error || t('save_failed');
+          return;
+        }
+        supportForm.reset();
+        supportAttachments = [];
+        renderSupportPreviews();
+        status.textContent = data.emailSent
+          ? t('sup_sent_email', { email: data.supportEmail })
+          : t('sup_saved_only', { email: data.supportEmail });
+        await loadSupport();
+      } catch {
+        status.textContent = t('save_failed');
+      } finally {
+        btn.disabled = false;
+      }
+    });
   }
 
   function initSwiftyLife() {

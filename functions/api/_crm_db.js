@@ -1137,3 +1137,109 @@ export async function recordAiTokens(db, tenantId, totalTokens) {
     .bind(today, tid, tokens, tokens)
     .run();
 }
+
+export const VALID_SUPPORT_STATUSES = ['open', 'resolved'];
+export const VALID_SUPPORT_CATEGORIES = ['bug', 'visual', 'data', 'agent', 'suggestion'];
+export const VALID_SUPPORT_PRIORITIES = ['low', 'normal', 'urgent'];
+
+export async function ensureSupportTable(db) {
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS support_tickets (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        reporter_name TEXT NOT NULL DEFAULT '',
+        reporter_username TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'bug',
+        priority TEXT NOT NULL DEFAULT 'normal',
+        message TEXT NOT NULL,
+        attachments_json TEXT NOT NULL DEFAULT '[]',
+        email_sent INTEGER NOT NULL DEFAULT 0,
+        email_error TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_support_tenant_created ON support_tickets(tenant_id, created_at DESC)'),
+  ]);
+}
+
+export async function createSupportTicket(db, tenantId, data) {
+  const tid = requireTenant(tenantId);
+  await ensureSupportTable(db);
+  const subject = sanitizeText(data.subject || '', 160);
+  const message = sanitizeText(data.message || '', 4000);
+  if (!subject || !message) throw new Error('Subject and description are required.');
+  const category = sanitizeEnum(data.category || 'bug', VALID_SUPPORT_CATEGORIES, 'bug');
+  const priority = sanitizeEnum(data.priority || 'normal', VALID_SUPPORT_PRIORITIES, 'normal');
+  const attachments = Array.isArray(data.attachments) ? data.attachments.slice(0, 3) : [];
+  const id = `sup_${generateToken(8)}`;
+  const now = utcNowIso();
+  await db
+    .prepare(
+      `INSERT INTO support_tickets
+       (id, tenant_id, reporter_name, reporter_username, subject, category, priority, message, attachments_json, email_sent, email_error, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`
+    )
+    .bind(
+      id,
+      tid,
+      sanitizeText(data.reporter_name || '', 120),
+      sanitizeText(data.reporter_username || '', 120),
+      subject,
+      category,
+      priority,
+      message,
+      JSON.stringify(attachments),
+      data.email_sent ? 1 : 0,
+      sanitizeText(data.email_error || '', 240),
+      now
+    )
+    .run();
+  return {
+    id,
+    subject,
+    category,
+    priority,
+    message,
+    attachments,
+    email_sent: Boolean(data.email_sent),
+    email_error: data.email_error || '',
+    status: 'open',
+    reporter_name: sanitizeText(data.reporter_name || '', 120),
+    created_at: now,
+  };
+}
+
+export async function listSupportTickets(db, tenantId, limit = 30) {
+  const tid = requireTenant(tenantId);
+  await ensureSupportTable(db);
+  const { results } = await db
+    .prepare(
+      `SELECT id, reporter_name, reporter_username, subject, category, priority, message, attachments_json, email_sent, email_error, status, created_at
+       FROM support_tickets WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?`
+    )
+    .bind(tid, Math.max(1, Math.min(limit, 100)))
+    .all();
+  return (results || []).map((row) => {
+    let attachments = [];
+    try { attachments = JSON.parse(row.attachments_json || '[]'); } catch { attachments = []; }
+    return {
+      ...row,
+      attachments: Array.isArray(attachments) ? attachments : [],
+      email_sent: Boolean(row.email_sent),
+    };
+  });
+}
+
+export async function updateSupportTicketStatus(db, tenantId, ticketId, status) {
+  const tid = requireTenant(tenantId);
+  await ensureSupportTable(db);
+  const clean = sanitizeEnum(status, VALID_SUPPORT_STATUSES, 'open');
+  const res = await db
+    .prepare('UPDATE support_tickets SET status = ? WHERE id = ? AND tenant_id = ?')
+    .bind(clean, ticketId, tid)
+    .run();
+  return Number(res?.meta?.changes || 0) > 0;
+}

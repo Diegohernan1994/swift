@@ -20,6 +20,7 @@
       <symbol id="ci-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
       <symbol id="ci-hooks" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m6.5 15.4 4-7.8m-2.5 10.4h8m-2.5-10.4 4 7.8"/></symbol>
       <symbol id="ci-tasks" viewBox="0 0 24 24"><path d="m8 12 3 3 9-10M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h9"/></symbol>
+      <symbol id="ci-support" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.5 3.5m5.8 5.8 3.5 3.5m0-12.8-3.5 3.5m-5.8 5.8-3.5 3.5"/></symbol>
       <symbol id="ci-out" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5M9 12h11"/></symbol>
       <symbol id="ci-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h14"/></symbol>
       <symbol id="ci-refresh" viewBox="0 0 24 24"><path d="M20 9a8.4 8.4 0 1 0-.7 7M20 3v6h-6"/></symbol>
@@ -121,6 +122,7 @@
           <button type="button" class="nav-item" data-tab="web-analytics"><svg class="crm-icon" aria-hidden="true"><use href="#ci-web"/></svg><span data-i18n="nav_web_analytics">Web Analytics</span></button>
           <button type="button" class="nav-item" data-tab="webhooks"><svg class="crm-icon" aria-hidden="true"><use href="#ci-hooks"/></svg><span data-i18n="nav_webhooks">Webhooks &amp; Setup</span></button>
           <button type="button" class="nav-item" data-tab="tasks"><svg class="crm-icon" aria-hidden="true"><use href="#ci-tasks"/></svg><span data-i18n="nav_tasks">Tasks &amp; Follow-Ups</span></button>
+          <button type="button" class="nav-item" data-tab="support"><svg class="crm-icon" aria-hidden="true"><use href="#ci-support"/></svg><span data-i18n="nav_support">Support</span></button>
         </nav>
 
         <div class="sidebar-footer">
@@ -624,6 +626,61 @@
             <div class="card">
               <div class="card-head"><h2 data-i18n="card_all_tasks">All Tasks</h2></div>
               <div id="tasks-list" class="tasks-list"></div>
+            </div>
+          </section>
+
+          <!-- TAB: SUPPORT -->
+          <section class="tab-panel" id="tab-support">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2 data-i18n="card_support_title">Report an Issue / Support</h2>
+                  <p class="muted" id="support-dest-label" data-i18n="support_sub">Describe the issue and attach up to 3 screenshots.</p>
+                </div>
+              </div>
+              <form id="support-form" class="support-form">
+                <div class="drawer-grid">
+                  <div class="field">
+                    <label for="support-subject" data-i18n="label_sup_subject">Subject *</label>
+                    <input id="support-subject" name="subject" required maxlength="160" data-i18n-ph="ph_sup_subject" placeholder="Short summary of the issue" />
+                  </div>
+                  <div class="field">
+                    <label for="support-category" data-i18n="label_sup_category">Category</label>
+                    <select id="support-category" name="category">
+                      <option value="bug" data-i18n="sup_cat_bug">Bug / Error</option>
+                      <option value="visual" data-i18n="sup_cat_visual">Visual / Design</option>
+                      <option value="data" data-i18n="sup_cat_data">Leads / Data</option>
+                      <option value="agent" data-i18n="sup_cat_agent">Swift Agent</option>
+                      <option value="suggestion" data-i18n="sup_cat_suggestion">Suggestion</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="support-priority" data-i18n="label_sup_priority">Priority</label>
+                    <select id="support-priority" name="priority">
+                      <option value="normal" data-i18n="sup_pri_normal">Normal</option>
+                      <option value="urgent" data-i18n="sup_pri_urgent">Urgent</option>
+                      <option value="low" data-i18n="sup_pri_low">Low</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="support-files" data-i18n="label_sup_files">Screenshots (up to 3 images)</label>
+                    <input id="support-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="support-message" data-i18n="label_sup_message">Describe the issue *</label>
+                  <textarea id="support-message" name="message" rows="4" required maxlength="4000" data-i18n-ph="ph_sup_message" placeholder="Tell us what happened and how to reproduce it…"></textarea>
+                </div>
+                <div id="support-previews" class="sup-previews"></div>
+                <div class="webhook-actions">
+                  <button type="submit" class="btn primary small" id="support-submit-btn" data-i18n="btn_send_support">Send Report</button>
+                  <output id="support-status" class="muted" aria-live="polite"></output>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2 data-i18n="card_support_history">Recent Support Reports</h2></div>
+              <div id="support-list" class="tasks-list"></div>
             </div>
           </section>
         </main>

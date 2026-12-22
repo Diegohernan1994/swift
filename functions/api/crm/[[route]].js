@@ -19,6 +19,7 @@ import {
   createLead,
   createSalesRep,
   createSession,
+  createSupportTicket,
   createTask,
   createUser,
   deleteLead,
@@ -35,6 +36,7 @@ import {
   listLeads,
   listRecentCallClicks,
   listSalesReps,
+  listSupportTickets,
   listTasks,
   listWebhookEvents,
   recordCallClick,
@@ -47,6 +49,7 @@ import {
   rotateWebhookSecret,
   updateLead,
   updateSalesRep,
+  updateSupportTicketStatus,
   updateTask,
 } from '../_crm_db.js';
 import {
@@ -523,6 +526,110 @@ export async function onRequest(context) {
     if (!VALID_TASK_STATUSES.includes(parsed.data.status)) return jsonResponse(request, 400, { ok: false, error: 'Invalid task status.' });
     const ok = await updateTask(db, tid, segments[1], parsed.data.status);
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
+  }
+
+  // Support Reports & Screenshots
+  if (method === 'GET' && route === 'support') {
+    const tickets = await listSupportTickets(db, tid, 30);
+    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'ctapls2021@gmail.com';
+    const emailEnabled = Boolean(getEnv(env, 'RESEND_API_KEY'));
+    return jsonResponse(request, 200, { ok: true, supportEmail, emailEnabled, tickets });
+  }
+
+  if (method === 'POST' && route === 'support') {
+    const parsed = await readJson(request, 5_500_000);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const subject = sanitizeText(parsed.data.subject || '', 160);
+    const message = sanitizeText(parsed.data.message || '', 4000);
+    if (!subject || !message) {
+      return jsonResponse(request, 400, { ok: false, error: 'Subject and description are required.' });
+    }
+    const rawAttachments = Array.isArray(parsed.data.attachments) ? parsed.data.attachments.slice(0, 3) : [];
+    const attachments = [];
+    for (const att of rawAttachments) {
+      const dataUrl = String(att?.dataUrl || '');
+      const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) continue;
+      if (match[2].length > 1_800_000) continue;
+      const ext = match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1];
+      const name = sanitizeText(att?.name || `screenshot-${attachments.length + 1}.${ext}`, 100);
+      attachments.push({ name, type: match[1], dataUrl, base64: match[2] });
+    }
+
+    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'ctapls2021@gmail.com';
+    const resendKey = getEnv(env, 'RESEND_API_KEY');
+    const fromEmail = getEnv(env, 'SUPPORT_FROM_EMAIL') || 'Swift CRM Support <onboarding@resend.dev>';
+    const reporterName = session.full_name || session.username;
+
+    let emailSent = false;
+    let emailError = '';
+    if (resendKey) {
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [supportEmail],
+            subject: `[Swift CRM Support] [${String(parsed.data.priority || 'normal').toUpperCase()}] ${subject}`,
+            html:
+              `<div style="font-family:Arial,sans-serif;max-width:600px;color:#14131a">` +
+              `<h2 style="background:#0d0d11;color:#fff;padding:14px 18px;border-bottom:3px solid #7436bb;margin:0">Swift CRM — Support Report</h2>` +
+              `<div style="padding:16px 18px;border:1px solid #e3deee">` +
+              `<p><strong>From:</strong> ${esc(reporterName)} (${esc(session.username)})</p>` +
+              `<p><strong>Category:</strong> ${esc(parsed.data.category || 'bug')} &nbsp;|&nbsp; <strong>Priority:</strong> ${esc(parsed.data.priority || 'normal')}</p>` +
+              `<p><strong>Subject:</strong> ${esc(subject)}</p>` +
+              `<div style="background:#f6f4fa;padding:12px;border-left:4px solid #7436bb;white-space:pre-wrap;margin-top:10px">${esc(message)}</div>` +
+              `<p style="font-size:12px;color:#666;margin-top:14px">Attachments: ${attachments.length}</p>` +
+              `</div></div>`,
+            attachments: attachments.map((a) => ({
+              filename: a.name,
+              content: a.base64,
+            })),
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (res.ok) {
+          emailSent = true;
+        } else {
+          emailError = `Email API returned ${res.status}`;
+        }
+      } catch (err) {
+        emailError = err?.message || 'Email delivery failed';
+      }
+    } else {
+      emailError = 'RESEND_API_KEY not configured';
+    }
+
+    const storedAttachments = attachments.map(({ name, type, dataUrl }) => ({ name, type, dataUrl }));
+    try {
+      const ticket = await createSupportTicket(db, tid, {
+        reporter_name: reporterName,
+        reporter_username: session.username,
+        subject,
+        category: parsed.data.category,
+        priority: parsed.data.priority,
+        message,
+        attachments: storedAttachments,
+        email_sent: emailSent,
+        email_error: emailError,
+      });
+      return jsonResponse(request, 201, { ok: true, ticket, emailSent, supportEmail, emailEnabled: Boolean(resendKey) });
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Could not save support report.' });
+    }
+  }
+
+  if (method === 'PATCH' && segments[0] === 'support' && segments[1]) {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const status = parsed.data.status === 'resolved' ? 'resolved' : 'open';
+    const ok = await updateSupportTicketStatus(db, tid, segments[1], status);
+    return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Ticket not found.' });
   }
 
   // Analytics
