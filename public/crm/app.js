@@ -245,7 +245,7 @@
 
   // currentTarget is cleared after a submit handler yields. Keep the form reference
   // and never clear the fields until the server confirms the write.
-  function bindSave(selector, save, afterSave) {
+  function bindSave(selector, save, afterSave, confirmMsg = null) {
     const form = $(selector);
     const button = form.querySelector('button[type=submit]');
     const message = form.querySelector('output') || el('output', { class: 'form-error', 'aria-live': 'polite' });
@@ -253,11 +253,16 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (button.disabled) return;
+      const fd = new FormData(form);
+      if (confirmMsg) {
+        const prompt = typeof confirmMsg === 'function' ? confirmMsg(fd) : confirmMsg;
+        if (prompt && !window.confirm(prompt)) return;
+      }
       button.disabled = true;
       message.textContent = '';
       let saved = false;
       try {
-        const result = await save(new FormData(form));
+        const result = await save(fd);
         if (!result?.res.ok || !result.data?.ok) {
           message.textContent = result?.data?.error || t('save_failed');
           return;
@@ -602,7 +607,9 @@
           const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, '←');
           prevBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: activeStages[idx - 1] }) });
+            const target = activeStages[idx - 1];
+            if (!window.confirm(say(`¿Mover "${lead.name}" a ${stageLabel(target)}?`, `Move "${lead.name}" to ${stageLabel(target)}?`))) return;
+            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: target }) });
             await refreshAll();
           });
           actions.appendChild(prevBtn);
@@ -613,7 +620,9 @@
           const nextBtn = el('button', { type: 'button', class: 'btn primary small' }, '→');
           nextBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: activeStages[idx + 1] }) });
+            const target = activeStages[idx + 1];
+            if (!window.confirm(say(`¿Mover "${lead.name}" a ${stageLabel(target)}?`, `Move "${lead.name}" to ${stageLabel(target)}?`))) return;
+            await api(`/api/crm/leads/${lead.id}`, { method: 'PATCH', body: JSON.stringify({ status: target }) });
             await refreshAll();
           });
           actions.appendChild(nextBtn);
@@ -792,7 +801,7 @@
   }, async ({ lead }) => {
     await refreshAll();
     if (state.selectedLeadId === lead.id) await openLeadDrawer(lead.id);
-  });
+  }, () => say('¿Confirmás guardar los cambios de este lead?', 'Confirm saving changes to this lead?'));
 
   bindSave('#drawer-note-form', fd => {
     const body = String(fd.get('body') || '').trim();
@@ -800,10 +809,13 @@
     return api(`/api/crm/leads/${state.selectedLeadId}/notes`, {
       method: 'POST', body: JSON.stringify({ body }),
     });
-  }, ({ note }) => state.selectedLeadId === note.lead_id && openLeadDrawer(note.lead_id));
+  }, ({ note }) => state.selectedLeadId === note.lead_id && openLeadDrawer(note.lead_id),
+    () => say('¿Confirmás agregar esta nota interna?', 'Confirm adding this internal note?'));
 
   $('#drawer-delete-btn').addEventListener('click', async () => {
     if (!state.selectedLeadId) return;
+    const name = $('#drawer-name')?.textContent || 'this lead';
+    if (!window.confirm(say(`¿Seguro que querés ELIMINAR a "${name}"? Esta acción no se puede deshacer.`, `Are you sure you want to DELETE "${name}"? This cannot be undone.`))) return;
     const id = state.selectedLeadId;
     const { res, data } = await api(`/api/crm/leads/${id}`, { method: 'DELETE' });
     if (!res.ok || !data?.ok) return;
@@ -894,7 +906,7 @@
     state.leadPage = 1;
     for (const input of $$('#tab-leads .toolbar input, #tab-leads .toolbar select')) input.value = '';
     await refreshAll();
-  });
+  }, (fd) => say(`¿Confirmás crear el lead "${fd.get('name') || ''}"?`, `Confirm creating lead "${fd.get('name') || ''}"?`));
 
   // ---------- Analytics (CRM + Web) ----------
 
@@ -1075,10 +1087,12 @@
   });
 
   $('#rotate-leads-secret').addEventListener('click', async () => {
+    if (!window.confirm(say('¿Rotar el secreto del webhook de Leads? Las integraciones que usen la clave anterior dejarán de funcionar.', 'Rotate the Leads webhook secret? Integrations using the old key will stop working.'))) return;
     await api('/api/crm/webhooks/rotate', { method: 'POST', body: JSON.stringify({ kind: 'leads' }) });
     await loadWebhooks();
   });
   $('#rotate-analytics-secret').addEventListener('click', async () => {
+    if (!window.confirm(say('¿Rotar el secreto del webhook de Analytics? Las integraciones que usen la clave anterior dejarán de funcionar.', 'Rotate the Analytics webhook secret? Integrations using the old key will stop working.'))) return;
     await api('/api/crm/webhooks/rotate', { method: 'POST', body: JSON.stringify({ kind: 'analytics' }) });
     await loadWebhooks();
   });
@@ -1122,9 +1136,14 @@
       const cb = el('input', { type: 'checkbox' });
       cb.checked = task.status === 'done';
       cb.addEventListener('change', async () => {
+        const nextStatus = cb.checked ? 'done' : 'open';
+        if (!window.confirm(say(`¿Confirmás marcar "${task.title}" como ${nextStatus === 'done' ? 'completada' : 'pendiente'}?`, `Mark "${task.title}" as ${nextStatus}?`))) {
+          cb.checked = task.status === 'done';
+          return;
+        }
         cb.disabled = true;
         const result = await api(`/api/crm/tasks/${task.id}`, {
-          method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }),
+          method: 'PATCH', body: JSON.stringify({ status: nextStatus }),
         }).catch(() => null);
         if (!result?.data?.ok) {
           cb.checked = task.status === 'done';
@@ -1148,7 +1167,7 @@
 
   bindSave('#task-create-form', fd => api('/api/crm/tasks', {
     method: 'POST', body: JSON.stringify(Object.fromEntries(fd)),
-  }), refreshAll);
+  }), refreshAll, (fd) => say(`¿Confirmás crear la tarea "${fd.get('title') || ''}"?`, `Confirm creating task "${fd.get('title') || ''}"?`));
 
   $('#seed-demo-btn').addEventListener('click', async () => {
     await api('/api/crm/demo/seed', { method: 'POST' });
@@ -1907,6 +1926,10 @@
       const saveBtn = el('button', { type: 'button', class: 'btn primary small' }, t('btn_save_rep'));
       const message = el('output', { class: 'form-error', 'aria-live': 'polite' });
       const saveRep = async (patch) => {
+        if (!window.confirm(say(`¿Confirmás actualizar los datos de ${rep.name}?`, `Confirm updating ${rep.name}?`))) {
+          toggleCb.checked = rep.active;
+          return;
+        }
         saveBtn.disabled = toggleCb.disabled = true;
         message.textContent = '';
         try {
@@ -2043,9 +2066,11 @@
       );
       const toggleBtn = el('button', { type: 'button', class: 'btn ghost small' }, tk.status === 'resolved' ? t('sup_reopen') : t('sup_resolve'));
       toggleBtn.addEventListener('click', async () => {
+        const nextStatus = tk.status === 'resolved' ? 'open' : 'resolved';
+        if (!window.confirm(say(`¿Confirmás marcar el reporte "${tk.subject}" como ${nextStatus === 'resolved' ? 'resuelto' : 'abierto'}?`, `Mark report "${tk.subject}" as ${nextStatus}?`))) return;
         await api(`/api/crm/support/${tk.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ status: tk.status === 'resolved' ? 'open' : 'resolved' }),
+          body: JSON.stringify({ status: nextStatus }),
         });
         await loadSupport();
       });
@@ -2071,6 +2096,7 @@
   if (supportForm) {
     supportForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (!window.confirm(say('¿Confirmás enviar este reporte de soporte?', 'Confirm sending this support report?'))) return;
       const btn = $('#support-submit-btn');
       const status = $('#support-status');
       btn.disabled = true;
