@@ -310,54 +310,6 @@
           ></textarea>
         </label>
 
-        <!-- Mode / Model Selector -->
-        <div class="askb__model-wrap">
-          <button
-            type="button"
-            class="askb__model"
-            id="askb-model-btn"
-            aria-haspopup="menu"
-            aria-expanded="false"
-            aria-controls="askb-model-menu"
-            aria-label="Mode: Swift"
-          >
-            <span id="askb-model-label">Swift</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6.5 9.5 5.5 5.5 5.5-5.5" />
-            </svg>
-          </button>
-
-          <div
-            id="askb-model-menu"
-            class="askb__menu askb__menu--model"
-            role="menu"
-            aria-label="Response mode"
-            hidden
-          >
-            <button type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-model-id="swift" data-model-name="Swift">
-              <span>
-                <strong>Swift</strong>
-                <small>Quick answers for everyday questions</small>
-              </span>
-              <svg class="askb__check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9" /></svg>
-            </button>
-            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-model-id="deep" data-model-name="Deep">
-              <span>
-                <strong>Deep</strong>
-                <small>Step-by-step 90-day growth strategy</small>
-              </span>
-              <svg class="askb__check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9" /></svg>
-            </button>
-            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-model-id="scholar" data-model-name="Audit">
-              <span>
-                <strong>Audit</strong>
-                <small>Yelp, Google PPC &amp; conversion diagnosis</small>
-              </span>
-              <svg class="askb__check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9" /></svg>
-            </button>
-          </div>
-        </div>
-
         <!-- 3-State Action Slot: Mic / Send / Stop -->
         <button
           type="button"
@@ -437,9 +389,6 @@
   const plusBtn = document.querySelector<HTMLButtonElement>('#askb-plus-btn');
   const plusMenu = document.querySelector<HTMLDivElement>('#askb-plus-menu');
   const fileIn = document.querySelector<HTMLInputElement>('#askb-file-in');
-  const modelBtn = document.querySelector<HTMLButtonElement>('#askb-model-btn');
-  const modelLabel = document.querySelector<HTMLElement>('#askb-model-label');
-  const modelMenu = document.querySelector<HTMLDivElement>('#askb-model-menu');
   const micBtn = document.querySelector<HTMLButtonElement>('#askb-mic-btn');
   const micSvg = micBtn?.querySelector<SVGElement>('.mic-svg');
   const micBars = micBtn?.querySelector<HTMLElement>('.askb__bars');
@@ -526,8 +475,7 @@
     }
     return body;
   }
-  let activeModel = { id: 'swift', name: 'Swift' };
-  let activeMenu: null | 'plus' | 'model' = null;
+  let activeMenu: null | 'plus' = null;
   let streaming = false;
   let listening = false;
   let runToken = 0;
@@ -758,54 +706,39 @@
     el.addEventListener('click', openPanel);
   });
 
-  // Menus (+ and Model) with keyboard navigation
-  function closeMenus(focusBack?: 'plus' | 'model') {
+  // Plus Menu with keyboard navigation
+  function closeMenus(focusBack?: 'plus') {
     activeMenu = null;
     if (plusMenu) plusMenu.hidden = true;
-    if (modelMenu) modelMenu.hidden = true;
     plusBtn?.setAttribute('aria-expanded', 'false');
-    modelBtn?.setAttribute('aria-expanded', 'false');
     if (focusBack === 'plus') plusBtn?.focus();
-    if (focusBack === 'model') modelBtn?.focus();
   }
 
-  function openMenu(which: 'plus' | 'model') {
+  function openMenu(which: 'plus') {
     closeMenus();
     activeMenu = which;
-    const menuEl = which === 'plus' ? plusMenu : modelMenu;
-    const btnEl = which === 'plus' ? plusBtn : modelBtn;
-    if (!menuEl || !btnEl) return;
-    menuEl.hidden = false;
-    btnEl.setAttribute('aria-expanded', 'true');
-    menuEl.querySelector<HTMLElement>("[aria-checked='true'], [role^='menuitem']")?.focus();
+    if (!plusMenu || !plusBtn) return;
+    plusMenu.hidden = false;
+    plusBtn.setAttribute('aria-expanded', 'true');
+    plusMenu.querySelector<HTMLElement>("[role^='menuitem']")?.focus();
   }
 
   plusBtn?.addEventListener('click', () => {
     if (activeMenu === 'plus') closeMenus();
     else openMenu('plus');
   });
-  modelBtn?.addEventListener('click', () => {
-    if (activeMenu === 'model') closeMenus();
-    else openMenu('model');
-  });
 
   document.addEventListener('pointerdown', (e) => {
     if (!activeMenu) return;
     const t = e.target as Node;
-    if (
-      !plusMenu?.contains(t) &&
-      !modelMenu?.contains(t) &&
-      !plusBtn?.contains(t) &&
-      !modelBtn?.contains(t)
-    ) {
+    if (!plusMenu?.contains(t) && !plusBtn?.contains(t)) {
       closeMenus();
     }
   });
 
-  function handleMenuKey(e: KeyboardEvent, which: 'plus' | 'model') {
-    const container = which === 'plus' ? plusMenu : modelMenu;
-    if (!container) return;
-    const items = Array.from(container.querySelectorAll<HTMLElement>("[role^='menuitem']"));
+  function handleMenuKey(e: KeyboardEvent) {
+    if (!plusMenu) return;
+    const items = Array.from(plusMenu.querySelectorAll<HTMLElement>("[role^='menuitem']"));
     const k = items.indexOf(document.activeElement as HTMLElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -815,12 +748,11 @@
       items[e.key === 'Home' ? 0 : items.length - 1]?.focus();
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
-      closeMenus(which);
+      closeMenus('plus');
     }
   }
 
-  plusMenu?.addEventListener('keydown', (e) => handleMenuKey(e, 'plus'));
-  modelMenu?.addEventListener('keydown', (e) => handleMenuKey(e, 'model'));
+  plusMenu?.addEventListener('keydown', handleMenuKey);
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !activeMenu && panel && !panel.hidden) {
@@ -860,20 +792,6 @@
         'Usá TXT o MD. Máximo de 800 caracteres incluyendo tu mensaje.'));
     }
     area.focus();
-  });
-
-  modelMenu?.querySelectorAll<HTMLButtonElement>('[data-model-id]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.modelId || 'swift';
-      const name = btn.dataset.modelName || 'Swift';
-      activeModel = { id, name };
-      if (modelLabel) modelLabel.textContent = name;
-      modelBtn?.setAttribute('aria-label', `Mode: ${name}`);
-      modelMenu.querySelectorAll('[role="menuitemradio"]').forEach((el) => {
-        el.setAttribute('aria-checked', String(el === btn));
-      });
-      closeMenus('model');
-    });
   });
 
   // Voice Dictation (SpeechRecognition)
@@ -1022,7 +940,7 @@
     aiText.appendChild(dots);
 
     const meta = document.createElement('small');
-    meta.textContent = `Swifty · ${activeModel.name}`;
+    meta.textContent = 'Swifty';
     bodyWrap.append(aiText, meta);
     aiDiv.append(createSwiftyAvatar(), bodyWrap);
     logEl?.appendChild(aiDiv);
@@ -1044,7 +962,7 @@
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: chatBody({ action: 'chat', mode: activeModel.id }),
+        body: chatBody({ action: 'chat', mode: 'swift' }),
       });
       const data = await res.json();
       if (res.ok && data.ok && data.reply) {
