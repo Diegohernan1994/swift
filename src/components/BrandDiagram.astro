@@ -1,0 +1,136 @@
+<figure class="brand-diagram diagram" aria-label="Brand identity blueprint and logo construction grid">
+  <svg viewBox="0 0 400 350" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">
+    <!-- Vertical construction lines -->
+    <g class="guide-lines" stroke="#7436bb" stroke-opacity="0.55" stroke-width="1">
+      <line class="draw-v d1" x1="145" y1="0" x2="145" y2="350" pathLength="1" />
+      <line class="draw-v d2" x1="255" y1="0" x2="255" y2="350" pathLength="1" />
+      <!-- Horizontal outer frame lines -->
+      <line class="draw-h d1" x1="0" y1="118" x2="400" y2="118" pathLength="1" />
+      <line class="draw-h d2" x1="0" y1="232" x2="400" y2="232" pathLength="1" />
+      <!-- Horizontal inner clearance lines -->
+      <line class="draw-h d3" x1="22" y1="158" x2="378" y2="158" pathLength="1" stroke-opacity="0.4" />
+      <line class="draw-h d4" x1="22" y1="192" x2="378" y2="192" pathLength="1" stroke-opacity="0.4" />
+    </g>
+
+    <!-- Animated marching dashed lockup lines inside the circle -->
+    <g class="dash-guides" stroke="#7436bb" stroke-width="1.4" stroke-dasharray="6 4">
+      <line x1="148" y1="158" x2="252" y2="158" />
+      <line x1="148" y1="192" x2="252" y2="192" />
+    </g>
+
+    <!-- Measurement arrows & pixel labels -->
+    <g class="dimensions" stroke="#7436bb" stroke-opacity="0.7" stroke-width="0.9">
+      <!-- Top 330 PX -->
+      <line x1="145" y1="88" x2="255" y2="88" />
+      <circle cx="145" cy="88" r="1.8" fill="#7436bb" />
+      <circle cx="255" cy="88" r="1.8" fill="#7436bb" />
+      <!-- Bottom 330 PX -->
+      <line x1="145" y1="262" x2="255" y2="262" />
+      <circle cx="145" cy="262" r="1.8" fill="#7436bb" />
+      <circle cx="255" cy="262" r="1.8" fill="#7436bb" />
+      <!-- Left 120 PX -->
+      <line x1="124" y1="118" x2="124" y2="232" />
+      <circle cx="124" cy="118" r="1.8" fill="#7436bb" />
+      <circle cx="124" cy="232" r="1.8" fill="#7436bb" />
+      <!-- Right 265 PX -->
+      <line x1="276" y1="118" x2="276" y2="232" />
+      <circle cx="276" cy="118" r="1.8" fill="#7436bb" />
+      <circle cx="276" cy="232" r="1.8" fill="#7436bb" />
+    </g>
+
+    <g class="dim-labels" fill="#7436bb" fill-opacity="0.75" font-family="League Spartan, Arial, sans-serif" font-size="7" font-weight="600" letter-spacing="0.8">
+      <text x="200" y="81" text-anchor="middle">330 PX</text>
+      <text x="200" y="274" text-anchor="middle">330 PX</text>
+      <text x="116" y="177" text-anchor="end">120 PX</text>
+      <text x="284" y="177" text-anchor="start">265 PX</text>
+    </g>
+
+    <!-- Pulsing concentric center rings -->
+    <circle class="pulse-ring r1" cx="200" cy="175" r="56" stroke="#7436bb" stroke-width="1.5" />
+    <circle class="pulse-ring r2" cx="200" cy="175" r="56" stroke="#9a55e6" stroke-width="1.2" />
+
+    <!-- Center logo mark -->
+    <g class="center-badge">
+      <circle class="badge-bg" cx="200" cy="175" r="55" fill="#ececef" />
+      <text x="165" y="175" fill="#7436bb" font-family="League Spartan, Arial, sans-serif" font-size="21" font-weight="800" letter-spacing="0.6">YOUR</text>
+      <text x="182" y="191" fill="#7436bb" font-family="League Spartan, Arial, sans-serif" font-size="21" font-weight="800" letter-spacing="0.6">LOGO</text>
+    </g>
+  </svg>
+</figure>
+
+<style>
+  .brand-diagram {
+    margin: 0;
+    width: 100%;
+    overflow: visible;
+  }
+  .brand-diagram svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .draw-v,
+  .draw-h {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    animation: bd-trace 4.8s ease-in-out infinite;
+  }
+  .d1 { animation-delay: 0s; }
+  .d2 { animation-delay: 0.45s; }
+  .d3 { animation-delay: 0.9s; }
+  .d4 { animation-delay: 1.35s; }
+
+  .dash-guides {
+    animation: bd-dash 2.2s linear infinite;
+  }
+
+  .dimensions,
+  .dim-labels {
+    animation: bd-fade 4.2s ease-in-out infinite;
+  }
+
+  .pulse-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    animation: bd-pulse 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  .pulse-ring.r2 {
+    animation-delay: 1.8s;
+  }
+
+  .center-badge {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: bd-breathe 3.6s ease-in-out infinite;
+    transition: transform 0.35s ease;
+  }
+  .brand-diagram:hover .center-badge {
+    transform: scale(1.06);
+  }
+  .brand-diagram:hover .badge-bg {
+    fill: #e5dcf3;
+  }
+
+  @keyframes bd-trace {
+    0% { stroke-dashoffset: 1; opacity: 0.25; }
+    30%, 70% { stroke-dashoffset: 0; opacity: 0.7; }
+    100% { stroke-dashoffset: -1; opacity: 0.25; }
+  }
+  @keyframes bd-dash {
+    to { stroke-dashoffset: -20; }
+  }
+  @keyframes bd-fade {
+    0%, 100% { opacity: 0.65; }
+    50% { opacity: 1; }
+  }
+  @keyframes bd-pulse {
+    0% { transform: scale(0.95); opacity: 0.55; }
+    80%, 100% { transform: scale(1.42); opacity: 0; }
+  }
+  @keyframes bd-breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.035); }
+  }
+</style>

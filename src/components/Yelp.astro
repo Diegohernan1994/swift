@@ -67,10 +67,14 @@ const heading = 'Connect with customers who are ready to purchase your product a
     display: grid;
     place-items: center;
     min-height: 2.9375rem;
+    max-width: 100%;
+    padding: .75rem 1.25rem;
     border: 1px solid;
     font-size: .6875rem;
     font-weight: 900;
-    letter-spacing: .25rem;
+    letter-spacing: clamp(.08rem, .18vw, .22rem);
+    text-align: center;
+    white-space: nowrap;
     transition: background .2s, color .2s;
   }
   .stats a:hover { color: var(--purple); background: white; }
@@ -83,7 +87,7 @@ const heading = 'Connect with customers who are ready to purchase your product a
     .copy p { max-width: 32.9375rem; }
     .copy p:last-child { max-width: 29.75rem; }
     .copy p + h4 { margin-top: 3.375rem; }
-    .stats { grid-template-columns: 33% auto 15.0625rem; padding-inline: 6rem 9.25rem; min-height: 11.8125rem; }
+    .stats { grid-template-columns: 33% auto minmax(14rem, 16.5rem); padding-inline: 6rem 9.25rem; min-height: 11.8125rem; }
     .stats span { max-width: 17.625rem; line-height: 1.15; }
     .stats p { gap: 2.125rem; }
   }

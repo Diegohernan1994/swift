@@ -1,5 +1,7 @@
 ---
 import { offerings, branding, social, services } from '../services';
+import BrandDiagram from './BrandDiagram.astro';
+import SocialDiagram from './SocialDiagram.astro';
 ---
 <section class="services" id="service" aria-labelledby="our-services">
   <div class="overview">
@@ -12,7 +14,7 @@ import { offerings, branding, social, services } from '../services';
   <div class="features frame">
     <div class="brand feature">
       <h2 id="our-services">Our Services</h2>
-      <img class="diagram" loading="lazy" src="/media/your-logo.png" alt="" width="398" height="350" />
+      <BrandDiagram />
       <div class="description">
         <h3>Branding<br /> &amp; Marketing</h3>
         <p>{branding}</p>
@@ -20,7 +22,7 @@ import { offerings, branding, social, services } from '../services';
       <img class="photo" loading="lazy" src="/media/Branding.jpg" alt="Team meeting in a glass-walled studio" width="521" height="537" />
     </div>
     <div class="social feature">
-      <img class="diagram" loading="lazy" src="/media/Social.png" alt="Social networks connected to one campaign" width="398" height="264" />
+      <SocialDiagram />
       <div class="description">
         <h3>Social Media Management</h3>
         <p>{social}</p>
@@ -90,7 +92,7 @@ import { offerings, branding, social, services } from '../services';
   .feature h3 { font-size: var(--heading); line-height: 1.01; }
   .description p { margin-top: 1.25rem; max-width: 20.9375rem; }
   .brand .description { grid-row: 2; }
-  .feature img { grid-row: 1 / -1; }
+  .feature img, .feature .diagram { grid-row: 1 / -1; }
   .photo { width: calc(100% - 1.25rem); justify-self: center; }
   .brand .photo { grid-column: 3; }
   .brand .diagram { grid-column: 1; margin-top: 3.25rem; justify-self: end; width: min(100%, 22.25rem); }
@@ -133,11 +135,15 @@ import { offerings, branding, social, services } from '../services';
     display: grid;
     place-items: center;
     margin: 3.125rem auto 0;
+    padding: .75rem 1.25rem;
     min-height: 2.9375rem;
+    max-width: 100%;
     border: 1px solid var(--purple);
     border-radius: .3125rem;
     color: var(--purple);
     font: 900 .9375rem/1 var(--system);
+    text-align: center;
+    white-space: nowrap;
     transition: color .2s, background .2s;
   }
   .get-started:hover { color: white; background: var(--purple); }
@@ -178,7 +184,7 @@ import { offerings, branding, social, services } from '../services';
     .banner + .service-row h3 { font-size: 2.1875rem; line-height: 1; min-height: 2em; }
     .banner + .service-row { grid-template-columns: 1.1fr 1.12fr .86fr; }
     .banner + .service-row article { row-gap: 1.125rem; }
-    .get-started { font-family: inherit; letter-spacing: .25rem; font-size: .6875rem; }
+    .get-started { font-family: inherit; letter-spacing: clamp(.12rem, .18vw, .22rem); font-size: .6875rem; }
   }
   @media (min-width: 1201px) and (max-width: 1350px) {
     .social .diagram { margin-left: -2rem; }
