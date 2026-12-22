@@ -128,7 +128,7 @@
         </span>
         <div>
           <strong>Swifty</strong>
-          <span id="swifty-status-text">Speed-to-Lead Mascot · GPT</span>
+          <span id="swifty-status-text">Speed-to-Lead Mascot</span>
         </div>
       </div>
 
@@ -215,6 +215,9 @@
       <button type="button" class="askb__chip">Put a 24/7 AI mascot on my site</button>
     </div>
 
+    <button type="button" class="handoff-open" id="handoff-open-btn" aria-controls="swift-ai-handoff" hidden>
+      Schedule a call
+    </button>
     <!-- Inline Discovery Call Handoff (triggered by Swifty when ready) -->
     <form class="askb__handoff" id="swift-ai-handoff" hidden>
       <div class="handoff-head">
@@ -233,15 +236,13 @@
     <!-- AskBar Rounded Growing Dock -->
     <div class="askb__dock">
       <form class="askb__bar" id="swift-ai-composer">
-        <ul class="askb__files" id="askb-files" aria-label="Attached" hidden></ul>
-
         <!-- Plus Menu -->
         <div class="askb__plus-wrap">
           <button
             type="button"
             class="askb__icon"
             id="askb-plus-btn"
-            aria-label="Add files and more"
+            aria-label="Add a text brief"
             aria-haspopup="menu"
             aria-expanded="false"
             aria-controls="askb-plus-menu"
@@ -263,15 +264,7 @@
                 <path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z" />
                 <path d="M14 3.5V8h4.5" />
               </svg>
-              Upload brief or files
-            </button>
-            <button type="button" role="menuitem" tabindex="-1" data-plus-action="photo">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
-                <circle cx="9" cy="10" r="1.6" />
-                <path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" />
-              </svg>
-              Add screenshots
+              Import text (.txt, .md)
             </button>
             <button type="button" role="menuitem" tabindex="-1" data-plus-action="template">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -283,8 +276,7 @@
           </div>
         </div>
 
-        <input id="askb-file-in" type="file" multiple hidden />
-        <input id="askb-photo-in" type="file" accept="image/*" multiple hidden />
+        <input id="askb-file-in" type="file" accept=".txt,.md,text/plain,text/markdown" hidden />
 
         <!-- Auto-Growing Textarea -->
         <label class="askb__field">
@@ -421,11 +413,9 @@
   const chipsBox = document.querySelector<HTMLElement>('#swift-ai-chips');
   const composer = document.querySelector<HTMLFormElement>('#swift-ai-composer');
   const area = document.querySelector<HTMLTextAreaElement>('#swift-ai-input');
-  const filesList = document.querySelector<HTMLUListElement>('#askb-files');
   const plusBtn = document.querySelector<HTMLButtonElement>('#askb-plus-btn');
   const plusMenu = document.querySelector<HTMLDivElement>('#askb-plus-menu');
   const fileIn = document.querySelector<HTMLInputElement>('#askb-file-in');
-  const photoIn = document.querySelector<HTMLInputElement>('#askb-photo-in');
   const modelBtn = document.querySelector<HTMLButtonElement>('#askb-model-btn');
   const modelLabel = document.querySelector<HTMLElement>('#askb-model-label');
   const modelMenu = document.querySelector<HTMLDivElement>('#askb-model-menu');
@@ -436,12 +426,47 @@
   const stopBtn = document.querySelector<HTMLButtonElement>('#askb-stop-btn');
   const noteEl = document.querySelector<HTMLElement>('#askb-note');
   const handoffForm = document.querySelector<HTMLFormElement>('#swift-ai-handoff');
+  const handoffOpenBtn = document.querySelector<HTMLButtonElement>('#handoff-open-btn');
   const handoffHideBtn = document.querySelector<HTMLButtonElement>('#handoff-hide-btn');
   const handoffStatus = handoffForm?.querySelector<HTMLOutputElement>('.handoff-status');
   const eyesGroup = document.querySelector<SVGGElement>('[data-eyes]');
 
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
-  let attachedFiles: string[] = [];
+  let spanish = false;
+  let statusLabel = 'Speed-to-Lead Mascot';
+  const copy = (en: string, es: string) => spanish ? es : en;
+
+  function setHandoffLanguage() {
+    if (!handoffForm) return;
+    handoffForm.lang = spanish ? 'es' : 'en';
+    handoffForm.querySelector('.handoff-head span')!.textContent =
+      copy('Ready for a tailored Discovery Call?', '¿Querés agendar una llamada con Swift?');
+    handoffHideBtn?.setAttribute('aria-label', copy('Hide form', 'Ocultar formulario'));
+    for (const [key, en, es] of [
+      ['name', 'Your Name *', 'Tu nombre *'],
+      ['email', 'Work Email *', 'Correo de trabajo *'],
+      ['phone', 'Phone (optional)', 'Teléfono (opcional)'],
+    ]) {
+      const field = handoffForm.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
+      field.placeholder = copy(en, es);
+      field.setAttribute('aria-label', field.placeholder.replace(' *', ''));
+    }
+    const submit = handoffForm.querySelector<HTMLButtonElement>('.handoff-submit')!;
+    if (!submit.disabled) submit.textContent = copy('Send to Swift Team', 'Enviar al equipo');
+  }
+
+  // Keep the full log on screen, and bound the actual UTF-8 payload including
+  // escaped characters and campaign metadata before either POST.
+  function chatBody(fields: Record<string, unknown>) {
+    const messages = history.slice(-10).map(turn => ({ role: turn.role, content: turn.content.slice(0, 800) }));
+    const encoder = new TextEncoder();
+    let body = JSON.stringify({ ...fields, messages });
+    while (messages.length > 1 && encoder.encode(body).length > 24000) {
+      messages.shift();
+      body = JSON.stringify({ ...fields, messages });
+    }
+    return body;
+  }
   let activeModel = { id: 'swift', name: 'Swift' };
   let activeMenu: null | 'plus' | 'model' = null;
   let streaming = false;
@@ -472,31 +497,42 @@
     widgetRoot.dataset.state = next;
     if (statusText) {
       if (customStatus) statusText.textContent = customStatus;
-      else if (next === 'thinking') statusText.textContent = 'Swifty is scouting your strategy…';
-      else if (next === 'happy') statusText.textContent = 'Strategy ready · Let’s fly!';
-      else statusText.textContent = 'Speed-to-Lead Mascot · GPT';
+      else if (next === 'thinking') statusText.textContent = copy('Swifty is thinking…', 'Swifty está pensando…');
+      else if (next === 'happy') statusText.textContent = copy('Strategy ready · Let’s fly!', 'Tu respuesta está lista');
+      else statusText.textContent = statusLabel;
     }
     if (next === 'happy' || next === 'wave') {
       stateTimer = window.setTimeout(() => {
         if (widgetRoot.dataset.state === next) {
           widgetRoot.dataset.state = 'idle';
-          if (statusText) statusText.textContent = 'Speed-to-Lead Mascot · GPT';
+          if (statusText) statusText.textContent = statusLabel;
         }
       }, 2600);
     }
+  }
+
+  // Follow the latest reply when rotating a phone, unless the visitor scrolled up.
+  if (logEl) {
+    let pinned = true;
+    logEl.addEventListener('scroll', () => {
+      pinned = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 4;
+    }, { passive: true });
+    new ResizeObserver(() => {
+      if (pinned) logEl.scrollTop = logEl.scrollHeight;
+    }).observe(logEl);
   }
 
   // Sync textarea height & 3-state action buttons (Mic vs Send vs Stop)
   function syncBarState() {
     if (!area || !composer) return;
     area.style.height = 'auto';
-    const r = Math.max(1, Math.min(MAX_ROWS, Math.round(area.scrollHeight / LINE)));
-    area.style.height = `${r * LINE}px`;
+    const r = Math.max(1, Math.min(MAX_ROWS, Math.ceil((area.scrollHeight - 8) / LINE)));
+    area.style.height = `${r * LINE + 8}px`;
 
-    const expanded = r > 1 || attachedFiles.length > 0;
+    const expanded = r > 1;
     composer.toggleAttribute('data-expanded', expanded);
     composer.toggleAttribute('data-listening', listening);
-    area.placeholder = listening ? 'Listening…' : 'Ask Swifty';
+    area.placeholder = listening ? copy('Listening…', 'Escuchando…') : copy('Ask Swifty', 'Preguntá acá');
 
     const canSend = area.value.trim().length > 0;
     if (streaming) {
@@ -518,28 +554,6 @@
       if (micSvg) micSvg.style.display = listening ? 'none' : '';
       if (micBars) micBars.hidden = !listening;
     }
-  }
-
-  function renderFiles() {
-    if (!filesList) return;
-    while (filesList.firstChild) filesList.removeChild(filesList.firstChild);
-    filesList.hidden = attachedFiles.length === 0;
-    attachedFiles.forEach((fname, idx) => {
-      const li = document.createElement('li');
-      const label = document.createElement('span');
-      label.textContent = fname;
-      const rm = document.createElement('button');
-      rm.type = 'button';
-      rm.setAttribute('aria-label', `Remove ${fname}`);
-      rm.textContent = '×';
-      rm.addEventListener('click', () => {
-        attachedFiles = attachedFiles.filter((_, j) => j !== idx);
-        renderFiles();
-        syncBarState();
-      });
-      li.append(label, rm);
-      filesList.appendChild(li);
-    });
   }
 
   // Greeting teaser bubble
@@ -589,14 +603,28 @@
     { passive: true }
   );
 
+  // Mobile browsers can keep the layout viewport tall when the keyboard opens.
+  function fitKeyboard() {
+    const viewport = window.visualViewport;
+    if (!viewport || !panel || panel.hidden) return;
+    const inset = Math.max(0, innerHeight - viewport.height - viewport.offsetTop);
+    panel.toggleAttribute('data-keyboard', viewport.height < innerHeight - 90);
+    panel.style.setProperty('--visible-height', `${viewport.height}px`);
+    panel.style.setProperty('--keyboard-inset', `${inset}px`);
+  }
+  window.visualViewport?.addEventListener('resize', fitKeyboard);
+  window.visualViewport?.addEventListener('scroll', fitKeyboard);
+
   function openPanel() {
     if (!panel || !toggleBtn) return;
     dismissTeaser();
+    if (panel.hidden) document.dispatchEvent(new Event('swifty:open'));
     panel.hidden = false;
+    fitKeyboard();
     toggleBtn.setAttribute('aria-expanded', 'true');
-    setMascotState('happy');
+    setMascotState('idle');
     syncBarState();
-    area?.focus();
+    if (!matchMedia('(pointer: coarse)').matches) area?.focus();
   }
 
   function closePanel() {
@@ -617,8 +645,16 @@
     panel?.toggleAttribute('data-wide');
     area?.focus();
   });
+  handoffOpenBtn?.addEventListener('click', () => {
+    handoffOpenBtn.hidden = true;
+    if (handoffForm) {
+      handoffForm.hidden = false;
+      handoffForm.scrollTop = 0;
+    }
+  });
   handoffHideBtn?.addEventListener('click', () => {
     if (handoffForm) handoffForm.hidden = true;
+    if (handoffOpenBtn) handoffOpenBtn.hidden = false;
   });
 
   document.querySelectorAll('[data-open-swift-ai]').forEach((el) => {
@@ -700,7 +736,6 @@
       const act = btn.dataset.plusAction;
       closeMenus();
       if (act === 'file') fileIn?.click();
-      else if (act === 'photo') photoIn?.click();
       else if (act === 'template' && area) {
         if (!area.value.trim()) {
           area.value = 'Map a 90-day lead plan for my business:\n• Industry & City: ';
@@ -711,23 +746,23 @@
     });
   });
 
-  function addFiles(list: FileList | null) {
-    const names = Array.from(list ?? []).map((x) => x.name);
-    if (names.length) {
-      attachedFiles = [...attachedFiles, ...names].slice(0, 5);
-      renderFiles();
-      syncBarState();
-    }
-    area?.focus();
-  }
-
-  fileIn?.addEventListener('change', () => {
-    addFiles(fileIn.files);
+  fileIn?.addEventListener('change', async () => {
+    const file = fileIn.files?.[0];
     fileIn.value = '';
-  });
-  photoIn?.addEventListener('change', () => {
-    addFiles(photoIn.files);
-    photoIn.value = '';
+    if (!file || !area) return;
+    try {
+      if (!/\.(txt|md)$/i.test(file.name) || file.size > 4096) throw new Error();
+      const content = (await file.text()).trim();
+      const draft = [area.value.trim(), content].filter(Boolean).join('\n');
+      if (!content || /[\0\uFFFD]/.test(content) || draft.length > area.maxLength) throw new Error();
+      area.value = draft;
+      syncBarState();
+      showNote(copy('Review the text before sending.', 'Revisá el texto antes de enviarlo.'));
+    } catch {
+      showNote(copy('Use a TXT or MD file. Limit of 800 characters including your message.',
+        'Usá TXT o MD. Máximo de 800 caracteres incluyendo tu mensaje.'));
+    }
+    area.focus();
   });
 
   modelMenu?.querySelectorAll<HTMLButtonElement>('[data-model-id]').forEach((btn) => {
@@ -853,10 +888,9 @@
     if (!prompt || streaming) return;
     speechRef?.stop();
 
-    const sentFiles = attachedFiles.length ? [...attachedFiles] : [];
     if (!overrideText && area) area.value = '';
-    attachedFiles = [];
-    renderFiles();
+    if (handoffForm && !handoffForm.querySelector('button:disabled')) handoffForm.hidden = true;
+    if (handoffOpenBtn) handoffOpenBtn.hidden = true;
 
     // Transition from Greeting (!started) to Conversation Log (started)
     if (panel) panel.setAttribute('data-started', 'true');
@@ -866,16 +900,6 @@
     // Render User Bubble (askb__me)
     const meDiv = document.createElement('div');
     meDiv.className = 'askb__me';
-    if (sentFiles.length) {
-      const ul = document.createElement('ul');
-      ul.className = 'askb__sent-files';
-      for (const f of sentFiles) {
-        const li = document.createElement('li');
-        li.textContent = f;
-        ul.appendChild(li);
-      }
-      meDiv.appendChild(ul);
-    }
     const meText = document.createElement('div');
     meText.className = 'askb__text';
     meText.textContent = prompt;
@@ -903,10 +927,7 @@
     logEl?.appendChild(aiDiv);
     if (logEl) logEl.scrollTop = logEl.scrollHeight;
 
-    const userTurnContent = sentFiles.length
-      ? `${prompt}\n[Attached files: ${sentFiles.join(', ')}]`
-      : prompt;
-    history.push({ role: 'user', content: userTurnContent });
+    history.push({ role: 'user', content: prompt });
 
     streaming = true;
     setMascotState('thinking');
@@ -916,21 +937,18 @@
     let fullReply = '';
     let suggested: string[] = [];
     let shouldShowHandoff = false;
+    let responseMode = '';
 
     try {
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          action: 'chat',
-          mode: activeModel.id,
-          files: sentFiles,
-          messages: history,
-        }),
+        body: chatBody({ action: 'chat', mode: activeModel.id }),
       });
       const data = await res.json();
       if (res.ok && data.ok && data.reply) {
-        fullReply = String(data.reply);
+        responseMode = String(data.mode || 'local');
+        fullReply = String(data.reply).replace(/\*\*([^*]+)\*\*/g, '$1');
         suggested = Array.isArray(data.suggestedPrompts) ? data.suggestedPrompts : [];
         shouldShowHandoff = Boolean(data.showHandoff);
       } else {
@@ -941,8 +959,24 @@
     }
 
     if (runToken !== token) return;
-    history.push({ role: 'assistant', content: fullReply });
-    setMascotState('happy');
+    if (responseMode) {
+      spanish = /[áéíóúñ¿¡]|\b(servicios|tenemos|nuestros|para|querés|negocio|gracias)\b/i.test(fullReply);
+      const modeLabel = responseMode === 'gpt' ? 'GPT'
+        : responseMode === 'demo' ? 'Demo'
+        : responseMode === 'fallback' ? copy('Local reply', 'Respuesta local')
+        : copy('Swift guide', 'Guía de Swift');
+      statusLabel = 'Swifty · ' + modeLabel;
+      meta.textContent += ' · ' + modeLabel;
+      history.push({ role: 'assistant', content: fullReply });
+      history.splice(0, Math.max(0, history.length - 10));
+      setMascotState('happy', statusLabel);
+    } else {
+      history.pop();
+      statusLabel = copy('Unable to reply', 'No se pudo responder');
+      meta.textContent = statusLabel;
+      setMascotState('idle');
+      if (area && !overrideText && !area.value) area.value = prompt;
+    }
 
     // Word-by-word streaming (exact AskBar feel)
     const parts = tokens(fullReply || '…');
@@ -958,8 +992,19 @@
       streaming = false;
       syncBarState();
       if (suggested.length) renderChips(suggested);
-      if (shouldShowHandoff && handoffForm) handoffForm.hidden = false;
-      area?.focus();
+      if (shouldShowHandoff && handoffForm) {
+        setHandoffLanguage();
+        if (handoffStatus) handoffStatus.textContent = '';
+        const compact = matchMedia('(max-width: 540px) and (max-height: 510px)').matches;
+        if (handoffOpenBtn) {
+          handoffOpenBtn.textContent = copy('Schedule a call', 'Agendar una llamada');
+          handoffOpenBtn.hidden = !compact;
+        }
+        handoffForm.hidden = compact;
+        handoffForm.scrollTop = 0;
+      }
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+      if (!panel?.hidden && !matchMedia('(pointer: coarse)').matches) area?.focus();
     }
   }
 
@@ -994,48 +1039,48 @@
     const fd = new FormData(handoffForm);
     const params = new URLSearchParams(window.location.search);
     btn.disabled = true;
-    btn.textContent = 'Sending…';
+    btn.textContent = copy('Sending…', 'Enviando…');
     if (handoffStatus) handoffStatus.textContent = '';
-    setMascotState('thinking', 'Delivering your brief…');
+    setMascotState('thinking', copy('Delivering your brief…', 'Enviando tu consulta…'));
 
     try {
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
+        body: chatBody({
           action: 'handoff',
-          messages: history,
           lead: {
             name: String(fd.get('name') || ''),
             email: String(fd.get('email') || ''),
             phone: String(fd.get('phone') || ''),
           },
-          url: window.location.href,
-          title: document.title,
+          url: window.location.href.slice(0, 500),
+          title: document.title.slice(0, 240),
           utms: {
-            utm_source: params.get('utm_source') || '',
-            utm_medium: params.get('utm_medium') || '',
-            utm_campaign: params.get('utm_campaign') || '',
-            utm_content: params.get('utm_content') || '',
-            utm_term: params.get('utm_term') || '',
+            utm_source: params.get('utm_source')?.slice(0, 120) || '',
+            utm_medium: params.get('utm_medium')?.slice(0, 160) || '',
+            utm_campaign: params.get('utm_campaign')?.slice(0, 160) || '',
+            utm_content: params.get('utm_content')?.slice(0, 160) || '',
+            utm_term: params.get('utm_term')?.slice(0, 160) || '',
           },
         }),
       });
       const data = await res.json();
-      if (res.ok && data.ok) {
+      if (res.ok && data.ok && data.accepted) {
         handoffForm.reset();
-        setMascotState('happy', 'Brief delivered · Team notified!');
-        if (handoffStatus) handoffStatus.textContent = data.message || 'Sent to our team!';
+        setMascotState('happy', copy('Brief received', 'Consulta recibida'));
+        if (handoffStatus) handoffStatus.textContent = copy('Thank you! We received your details.', '¡Gracias! Recibimos tu consulta.');
       } else {
         setMascotState('idle');
-        if (handoffStatus) handoffStatus.textContent = data.error || 'Please check your name and email.';
+        if (handoffStatus) handoffStatus.textContent = copy(data.error || 'Could not save your details. Please try again.', 'No pudimos guardar la consulta. Revisá tus datos y volvé a intentar.');
       }
     } catch {
       setMascotState('idle');
-      if (handoffStatus) handoffStatus.textContent = 'Could not send right now. Please try again.';
+      if (handoffStatus) handoffStatus.textContent = copy('Could not send right now. Please try again.', 'No se pudo enviar. Volvé a intentar.');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Send to Swift Team';
+      btn.textContent = copy('Send to Swift Team', 'Enviar al equipo');
+      if (handoffStatus) handoffStatus.scrollIntoView({ block: 'nearest' });
     }
   });
 </script>
@@ -1269,7 +1314,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
+    min-height: 0;
+    overflow-y: auto;
     text-align: center;
     padding: 1.5rem 1.5rem .75rem;
     gap: .65rem;
@@ -1328,19 +1375,6 @@
     border-radius: 1.1rem 1.1rem .25rem 1.1rem;
     box-shadow: 0 6px 16px rgb(116 54 187 / 20%);
   }
-  .askb__log :global(.askb__sent-files) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .35rem;
-    margin-bottom: .4rem;
-  }
-  .askb__log :global(.askb__sent-files li) {
-    font-size: .72rem;
-    font-weight: 700;
-    padding: .18rem .5rem;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 18%);
-  }
   .askb__log :global(.askb__text) {
     font-size: .93rem;
     line-height: 1.45;
@@ -1350,7 +1384,7 @@
 
   .askb__log :global(.askb__ai) {
     display: grid;
-    grid-template-columns: 1.85rem 1fr;
+    grid-template-columns: 1.85rem minmax(0, 1fr);
     gap: .6rem;
     align-items: start;
     max-width: 94%;
@@ -1419,7 +1453,11 @@
     gap: .4rem;
     padding: .35rem 1rem .45rem;
   }
-  .askb__chips:empty { display: none; }
+  .askb__chips:empty,
+  .askb:has(.askb__handoff:not([hidden])) .askb__chips { display: none; }
+  .askb__topbar, .askb__dock, .askb__log > :global(*) { flex-shrink: 0; }
+  .askb__chips { max-height: 25%; overflow-y: auto; }
+  .askb__log { min-height: 0; overscroll-behavior: contain; }
   .askb__chips :global(.askb__chip) {
     border: 1px solid #dccff5;
     background: var(--ask-chip);
@@ -1438,6 +1476,10 @@
 
   /* Discovery Call Handoff Card */
   .askb__handoff {
+    max-height: 47%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex: none;
     margin: 0 .85rem .45rem;
     padding: .75rem .85rem;
     background: var(--ask-chip);
@@ -1469,7 +1511,10 @@
     font-size: .82rem;
     min-width: 0;
   }
-  .handoff-submit {
+  .handoff-open[hidden] { display: none; }
+  .handoff-open { margin: .25rem .75rem; }
+  .askb:has(.handoff-open:not([hidden])) .askb__chips { display: none; }
+  .handoff-open, .handoff-submit {
     background: var(--purple);
     color: #fff;
     border-radius: .5rem;
@@ -1515,34 +1560,6 @@
     box-shadow: 0 0 0 3px rgb(202 52 255 / 16%);
   }
 
-  /* Attached File Chips */
-  .askb__files {
-    flex: 1 0 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: .35rem;
-    padding: .15rem .25rem .25rem;
-  }
-  .askb__files[hidden] { display: none; }
-  .askb__files :global(li) {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-    background: var(--ask-chip);
-    border: 1px solid #d8caf3;
-    color: var(--ask-ink);
-    border-radius: 999px;
-    padding: .2rem .55rem;
-    font-size: .75rem;
-    font-weight: 700;
-  }
-  .askb__files :global(li button) {
-    color: var(--ask-muted);
-    font-size: .95rem;
-    line-height: 1;
-  }
-  .askb__files :global(li button:hover) { color: var(--purple); }
-
   /* Icon Buttons inside Bar */
   .askb__plus-wrap,
   .askb__model-wrap {
@@ -1579,7 +1596,7 @@
 
   /* Auto-Growing Textarea */
   .askb__field {
-    flex: 1 1 8rem;
+    flex: 1 1 0;
     min-width: 0;
     display: flex;
     align-items: center;
@@ -1600,7 +1617,7 @@
     padding: .25rem .2rem;
     font: 500 .94rem/22px "League Spartan", Arial, sans-serif;
     color: var(--ask-ink);
-    max-height: 176px;
+    max-height: min(184px, 17dvh);
     overflow-y: auto;
   }
   .askb__field textarea::placeholder { color: #8c849f; }
@@ -1741,7 +1758,72 @@
     #swift-ai-expand { display: none; }
   }
 
+  @media (max-width: 540px) {
+    .askb__dock { padding-inline: .55rem; }
+    .askb__handoff { margin-inline: .55rem; padding: .55rem; }
+    .askb__handoff input, .askb__field textarea { font-size: 16px; }
+    .askb__bar { flex-wrap: nowrap; gap: .15rem; padding: .35rem; }
+    .askb__model { padding: 0 .3rem; }
+    .askb__chips { padding-inline: .7rem; }
+    .askb__log { padding: .75rem .6rem; }
+    .askb__model-wrap, .askb__plus-wrap { position: static; }
+    .askb__menu--model, .askb__menu--plus { left: 0; right: 0; min-width: 0; }
+    .askb__intro { padding: .8rem; }
+    .askb__hello { font-size: 1.4rem; }
+  }
+  .askb__menu { max-height: min(14rem, 50dvh); overflow-y: auto; }
+  @media (max-height: 530px) {
+    .askb, .askb[data-wide] {
+      height: calc(100dvh - 1rem);
+      bottom: .5rem;
+      transition: none;
+    }
+    .askb__intro { padding: .5rem .9rem; gap: .3rem; }
+    .askb__hello { font-size: 1.25rem; }
+    .askb__hero-mascot { display: none; }
+    .askb__chips { flex-wrap: nowrap; overflow-x: auto; padding: .25rem .6rem; }
+    .askb__chips :global(.askb__chip) { flex: none; white-space: nowrap; }
+    .askb__topbar { padding: .35rem .65rem; }
+    .askb__dock { padding-block: .25rem; }
+    .askb__log { padding: .4rem .6rem; }
+    .askb__handoff { padding: .45rem .6rem; gap: .25rem; margin-bottom: .15rem; }
+    .handoff-grid { gap: .3rem; }
+    .askb__handoff input { padding: .35rem .45rem; }
+    .askb__field textarea { max-height: 52px; }
+    .swift-ai-root:has(.askb:not([hidden])) .ai-launcher { visibility: hidden; }
+  }
+  .askb[data-keyboard] {
+    bottom: calc(var(--keyboard-inset) + .35rem);
+    height: calc(var(--visible-height) - .7rem);
+    transition: none;
+  }
+  .askb[data-keyboard] .askb__topbar { padding-block: .25rem; }
+  .askb[data-keyboard] .askb__hero-mascot, .askb[data-keyboard] .askb__chips { display: none; }
+  .askb[data-keyboard] .askb__field textarea { max-height: 52px; }
+  .askb[data-keyboard]:has(.askb__handoff:focus-within) .askb__handoff { max-height: 72%; }
+  .askb[data-keyboard]:has(.askb__handoff:focus-within) .askb__dock { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .askb, .askb__hello span { transition: none; animation: none; opacity: 1; transform: none; }
+  }
+
+  @media (max-width: 540px) and (max-height: 510px) {
+    .askb:has(.askb__handoff:not([hidden])) .askb__dock { display: none; }
+    .askb__handoff { max-height: calc(100% - 4rem); }
+    .handoff-head { position: sticky; top: -.5rem; padding-block: .25rem; background: var(--ask-chip); }
+  }
   @media (max-width: 339px) {
+    .askb__brand { gap: .3rem; }
+    .askb__topbar { padding-inline: .55rem; gap: .25rem; }
+    .askb__icon, .askb__action { width: 1.9rem; height: 1.9rem; }
+    .askb__model { font-size: .7rem; }
+    .askb__model svg { display: none; }
+    .askb__field textarea::placeholder { font-size: .8rem; }
+    .askb__field textarea { text-overflow: ellipsis; }
+    .askb__model-wrap { max-width: 3.5rem; }
+    .askb__hello { font-size: 1.15rem; }
+    .askb__bar { gap: .1rem; padding-inline: .25rem; }
+    .askb__log :global(.askb__ai) { grid-template-columns: minmax(0, 1fr); }
+    .askb__log :global(.askb__spark) { display: none; }
     .swifty-teaser { display: none !important; }
     .launcher-copy small { display: none; }
   }

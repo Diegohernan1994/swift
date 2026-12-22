@@ -6,6 +6,7 @@
       <p>We're eager to engage with you. Whether you seek advice, a different perspective, or simply want to discuss topics with our subject matter experts, we're passionate about our work and ready to collaborate on ideas anytime.</p>
       <form action="/api/contact" method="post">
         <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hp-field" aria-hidden="true" />
+        <input type="hidden" name="source" value="contact_form" />
         <input type="hidden" name="interest" value="Discovery Call" />
         <input type="hidden" name="ai_summary" value="" />
         <input aria-label="First and Last Name" name="name" autocomplete="name" required maxlength="120" placeholder="First and Last Name" />
@@ -47,8 +48,12 @@
       });
       const result = await response.json();
       if (response.status >= 500) throw new Error('Storage unavailable');
-      if (response.ok && result.ok) {
+      if (response.ok && result.ok && result.accepted) {
         form.reset();
+        // Hidden inputs retain their assigned value across a native reset.
+        form.querySelector<HTMLInputElement>('[name=source]')!.value = 'contact_form';
+        form.querySelector<HTMLInputElement>('[name=interest]')!.value = 'Discovery Call';
+        form.querySelector<HTMLInputElement>('[name=ai_summary]')!.value = '';
         status.textContent = 'Thank you! We’ve received your message.';
       } else {
         status.textContent = result.message || 'Please check your details and try again.';

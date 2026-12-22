@@ -2,7 +2,7 @@
  * Internal CRM-only Support & Hybrid Voice Copilot for Cloudflare Pages + D1.
  */
 
-import { getCrmAnalytics, getWebAnalytics, listLeads, listTasks, listWebhookEvents, recordAiTokens, reserveAiQuota } from './_crm_db.js';
+import { getCrmAnalytics, getWebAnalytics, listLeads, recordAiTokens, reserveAiQuota } from './_crm_db.js';
 import { sanitizeEnum, sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
 
@@ -35,12 +35,9 @@ export function validateCopilotResponse(raw) {
 }
 
 async function buildSnapshot(db, tenantId) {
-  const [crm, web, leads, tasks, webhooks] = await Promise.all([
+  const [crm, web] = await Promise.all([
     getCrmAnalytics(db, tenantId, 30),
     getWebAnalytics(db, tenantId, 30),
-    listLeads(db, tenantId, { limit: 25 }),
-    listTasks(db, tenantId),
-    listWebhookEvents(db, tenantId, 10),
   ]);
 
   return {
@@ -54,7 +51,6 @@ async function buildSnapshot(db, tenantId) {
       won_value_usd: crm.won_value,
       open_tasks: crm.open_tasks,
       by_source: crm.by_source,
-      by_interest: crm.by_interest,
     },
     web_analytics_30d: {
       pageviews: web.pageviews,
@@ -66,24 +62,6 @@ async function buildSnapshot(db, tenantId) {
       top_locations: (web.by_location || []).slice(0, 5),
       cta_events: (web.cta_events || []).slice(0, 6),
     },
-    recent_leads: leads.map((l) => ({
-      id: l.id,
-      name: l.name,
-      company: l.company,
-      email: l.email,
-      phone: l.phone,
-      status: l.status,
-      priority: l.priority,
-      source: l.source,
-      interest: l.interest,
-      deal_value: l.deal_value,
-      utm_source: l.utm_source,
-      utm_campaign: l.utm_campaign,
-      ai_summary: String(l.ai_summary || '').slice(0, 220),
-      created_at: l.created_at,
-    })),
-    open_tasks: tasks.filter((t) => t.status === 'open').slice(0, 10),
-    recent_webhook_events: webhooks.length,
   };
 }
 
@@ -92,7 +70,6 @@ function deterministicReply(question, snapshot) {
   const isEs = /\b(hola|cuantos|cuántos|leads|contactos|exportar|webhook|visitas|trafico|tráfico|permanencia|guia|guía|como|cómo|resumen|tareas|pipeline|origen|ayuda)\b/.test(q);
   const kpis = snapshot.crm_kpis;
   const web = snapshot.web_analytics_30d;
-  const leads = snapshot.recent_leads;
 
   if (/export|csv|excel|descargar/.test(q)) {
     return {
@@ -126,12 +103,10 @@ function deterministicReply(question, snapshot) {
   }
 
   if (/hot|caliente|nuevo|new|lead|contacto|pipeline/.test(q)) {
-    const hot = leads.filter((l) => l.priority === 'hot' || l.status === 'new').slice(0, 3);
-    const names = hot.map((l) => `${l.name} (${l.company || l.source})`).join(', ') || (isEs ? 'ninguno todavía' : 'none yet');
     return {
       reply: isEs
-        ? `Tenés ${kpis.total_leads} leads (${kpis.new_leads} nuevos, ${kpis.qualified_leads} calificados, ${kpis.won_leads} ganados) con un pipeline activo de USD $${Math.round(kpis.pipeline_value_usd).toLocaleString('en-US')}. Destacados: ${names}.`
-        : `You have ${kpis.total_leads} leads (${kpis.new_leads} new, ${kpis.qualified_leads} qualified, ${kpis.won_leads} won) with $${Math.round(kpis.pipeline_value_usd).toLocaleString('en-US')} in active pipeline. Top leads: ${names}.`,
+        ? `Tenés ${kpis.total_leads} leads (${kpis.new_leads} nuevos, ${kpis.qualified_leads} calificados, ${kpis.won_leads} ganados) con un pipeline activo de USD $${Math.round(kpis.pipeline_value_usd).toLocaleString('en-US')}.`
+        : `You have ${kpis.total_leads} leads (${kpis.new_leads} new, ${kpis.qualified_leads} qualified, ${kpis.won_leads} won) with $${Math.round(kpis.pipeline_value_usd).toLocaleString('en-US')} in active pipeline.`,
       suggestedTab: 'leads',
       suggestedPrompts: isEs ? ['¿Cómo exporto contactos?', 'Ver analíticas de visitas'] : ['How do I export contacts?', 'Summarize site visits'],
     };
@@ -148,8 +123,40 @@ function deterministicReply(question, snapshot) {
   };
 }
 
+// Contact lookups run entirely in D1, even when the external model is available.
+async function contactAnswer(db, tenantId, question) {
+  const es = /[¿áéíóúñ]|\b(busca|contacto|datos|calientes?|nombre|estado|correo|empresa|de|del|quiero|ver)\b/i.test(question);
+  const quoted = question.match(/["“]([^"”]+)["”]/)?.[1];
+  const phrase = question.match(/(?:\b(?:busca|buscá|buscar|find|lookup|search(?: for)?|look up|mostrame|muéstrame|show me)\s+(?:al? |el |the )?(?:(?:lead|contacto|contact) )?|\b(?:lead|contacto|contact|cliente|empresa|company|phone|email|correo|teléfono|telefono|ficha|estado|status|datos|información|info|details)(?:\s+(?:de|del|of|for|on))?[:\s]+)(.+)$/i)?.[1];
+  const email = question.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i)?.[0];
+  const phone = question.match(/\+?\d[\d(). -]{5,}\d/)?.[0];
+  const lookup = (quoted || email || phone || phrase || '').replace(/[.?!]+$/, '').trim();
+  const hot = /\b(hot(?:test)?|calientes?)\b/i.test(question) && !/\b(count|how many|cu[aá]ntos)\b/i.test(question);
+  let rows;
+  if (hot) {
+    rows = await listLeads(db, tenantId, { priority: 'hot', limit: 5 });
+  } else if (lookup) {
+    rows = await listLeads(db, tenantId, { identity: lookup, limit: 5 });
+  } else {
+    return null;
+  }
+  const stages = { new: 'nuevo', contacted: 'contactado', qualified: 'calificado', proposal: 'propuesta', won: 'ganado', lost: 'perdido' };
+  const lines = rows.map(row => [
+    row.name, row.company, es ? stages[row.status] : row.status,
+    row.deal_value ? 'USD ' + row.deal_value : '',
+    /\b(email|correo|datos|details)\b/i.test(question) ? row.email : '',
+    /\b(phone|tel[eé]fono|datos|details)\b/i.test(question) ? row.phone : '',
+  ].filter(Boolean).join(' · '));
+  return {
+    mode: 'lookup', suggestedTab: 'leads', suggestedPrompts: [],
+    reply: lines.length ? lines.join('\n') : (es ? 'No encontré contactos que coincidan.' : 'No matching contacts found.'),
+  };
+}
+
 export async function askCrmCopilot(db, env, tenantId, question, history = []) {
   const cleanQ = sanitizeText(question, 800);
+  const direct = await contactAnswer(db, tenantId, cleanQ);
+  if (direct) return direct;
   const snapshot = await buildSnapshot(db, tenantId);
   const apiKey = getEnv(env, 'OPENAI_API_KEY');
   const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
@@ -172,7 +179,7 @@ export async function askCrmCopilot(db, env, tenantId, question, history = []) {
     'STRICT RULES:\n' +
     '1. Answer ONLY using the live CRM data snapshot and the Swift Mini-CRM User Guide below.\n' +
     '2. If the user asks about anything unrelated to this CRM, its leads, its analytics, or how to use the CRM, politely refuse and state you only answer questions about Swift Mini-CRM.\n' +
-    '3. Never fabricate leads, numbers, emails, or traffic stats not in the snapshot.\n' +
+    '3. You have aggregate statistics only. For an individual lookup, suggest typing "Find" followed by the full name or email. Never fabricate contacts or numbers.\n' +
     '4. Match the user language (Spanish or English). Keep replies concise and voice-friendly (2-5 sentences).\n' +
     '5. Return ONLY valid JSON: {"reply": string, "suggestedTab": one of ["overview","leads","pipeline","crm-analytics","web-analytics","webhooks","tasks",""], "suggestedPrompts": [up to 3 short strings]}.\n\n' +
     `${CRM_USER_MANUAL}\n\nLIVE CRM SNAPSHOT:\n${JSON.stringify(snapshot)}`;

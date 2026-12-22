@@ -74,6 +74,8 @@ export async function onRequestPost({ request, env }) {
     return reply(400, 'Please check your email address and phone number.');
   }
 
+  const isAudit = raw.source === 'ai_audit' &&
+    raw.interest === 'AI Growth Audit + Discovery Call' && Boolean(raw.ai_summary?.trim());
   try {
     const result = await deliverLead(request, env, {
       name: data.name,
@@ -82,7 +84,7 @@ export async function onRequestPost({ request, env }) {
       company: data.company,
       message: data.message,
       interest: raw.interest?.trim() || 'Discovery Call',
-      source: 'contact_form',
+      source: isAudit ? 'ai_audit' : 'contact_form',
       url: raw.url,
       title: raw.title,
       utm_source: raw.utm_source,
@@ -93,7 +95,7 @@ export async function onRequestPost({ request, env }) {
       ai_summary: raw.ai_summary || '',
     });
 
-    if (result.mode === 'webhook' && !result.delivered) {
+    if (!result.delivered) {
       return reply(502, 'We couldn’t deliver your message right now. Please try again.');
     }
   } catch {

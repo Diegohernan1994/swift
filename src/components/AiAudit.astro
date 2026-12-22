@@ -2,7 +2,7 @@
   <div class="audit-shell">
     <div class="audit-top">
       <div class="audit-intro">
-        <span class="audit-badge">Live GPT Growth Audit</span>
+        <span class="audit-badge">Swift Growth Audit</span>
         <h2 id="ai-audit-heading">Get a Free 60-Second AI Conversion Audit</h2>
         <p>
           Tell our AI strategist your industry, target city, and optional website. It evaluates local intent,
@@ -142,7 +142,7 @@
 
       const audit = data.audit;
       if (modeLabel) {
-        modeLabel.textContent = data.mode === 'gpt' ? 'Powered by GPT · Live Audit' : 'Swift AI Growth Brief';
+        modeLabel.textContent = data.mode === 'gpt' ? 'Powered by GPT · Live Audit' : 'Swift Growth Brief · Demo';
       }
       if (headlineEl) headlineEl.textContent = audit.headline || 'Your AI Growth Audit';
       if (summaryEl) summaryEl.textContent = audit.summary || '';
@@ -215,6 +215,8 @@
       const msgField = contactForm.querySelector<HTMLTextAreaElement>('textarea[name="message"]');
       const aiSummaryField = contactForm.querySelector<HTMLInputElement>('input[name="ai_summary"]');
       const interestField = contactForm.querySelector<HTMLInputElement>('input[name="interest"]');
+      const source = contactForm.querySelector<HTMLInputElement>('input[name="source"]');
+      if (source && lastAuditSummaryText) source.value = 'ai_audit';
       if (msgField && lastAuditSummaryText) msgField.value = lastAuditSummaryText;
       if (aiSummaryField) aiSummaryField.value = lastAuditSummaryText;
       if (interestField) interestField.value = 'AI Growth Audit + Discovery Call';

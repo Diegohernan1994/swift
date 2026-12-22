@@ -6,7 +6,7 @@ const MAX_BYTES = 24576;
 function detectSpanish(text) {
   return (
     /[áéíóúñ¿¡]/i.test(text) ||
-    /\b(hola|que|qué|como|cómo|cuanto|cuánto|cual|cuál|donde|dónde|quien|quién|por|para|con|una|uno|los|las|del|precio|servicios|negocio|clientes|anuncios|agendar|llamada|mascota|sitio|web|gracias)\b/i.test(
+    /\b(hola|que|qué|como|cómo|cuanto|cuánto|cual|cuál|donde|dónde|quien|quién|por|para|con|una|uno|los|las|del|precio|servicios|negocio|clientes|anuncios|agendar|llamada|mascota|sitio|quiero|estrategia|gracias)\b/i.test(
       text
     )
   );
@@ -53,7 +53,8 @@ function isObviousOffTopic(userText) {
   if (/\b(cu[aá]nto\s+es|what\s+is|what's)\s+-?\d+\s*(m[aá]s|menos|por|dividido|plus|minus|times|divided\s+by|[\+\-\*\/x×÷])\s*-?\d+/i.test(t)) {
     return true;
   }
-  if (/\b(ra[ií]z\s+cuadrada|square\s+root|ecuaci[oó]n|derivada|integral)\b/i.test(t)) {
+  if (/\b(ra[ií]z\s+cuadrada|square\s+root|ecuaci[oó]n|derivada)\b/i.test(t) ||
+      /\b(calcul(?:a|á|ar|e)|resuelve|solve|evaluate|calculate|find)\s+(?:la |the |an )?integral\b|\bintegral\s+(?:definida|indefinida|de\s+(?:x\b|\d|sen\b|cos\b)|of\s+(?:x\b|\d|sin\b|cos\b))|∫/i.test(t)) {
     return true;
   }
 
@@ -111,7 +112,7 @@ function buildDemoReply(history) {
   }
   const isSpanish = detectSpanish(lastRaw);
 
-  if (history.length <= 1) {
+  if (history.length <= 1 && !/\b(agendar|concertar|programar|llamada|book|schedule|discovery call|contact me)\b/i.test(lastRaw)) {
     if (isSpanish) {
       return {
         reply:
@@ -181,7 +182,7 @@ export async function onRequestPost({ request, env }) {
     ? body.messages
         .filter(
           (m) =>
-            (m.role === 'user' || m.role === 'assistant') &&
+            (m?.role === 'user' || m?.role === 'assistant') &&
             typeof m.content === 'string' &&
             m.content.trim().length > 0
         )
@@ -228,7 +229,7 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
-    await deliverLead(request, env, {
+    const delivery = await deliverLead(request, env, {
       name,
       email,
       phone,
@@ -244,13 +245,20 @@ export async function onRequestPost({ request, env }) {
       utm_content: body.utms?.utm_content,
       utm_term: body.utms?.utm_term,
       ai_summary: aiSummary,
-    });
+    }).catch(() => ({ delivered: false }));
+
+    if (!delivery.delivered) {
+      return Response.json(
+        { ok: false, accepted: false, error: 'We couldn’t save your details. Please try again.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
 
     return Response.json(
       {
         ok: true,
         accepted: true,
-        message: 'Got it! Our team received your details and AI brief, and will reach out shortly.',
+        message: 'Thank you! We received your details and brief.',
       },
       { status: 201, headers: { 'Cache-Control': 'no-store' } }
     );

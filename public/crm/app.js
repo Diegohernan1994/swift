@@ -22,6 +22,10 @@
     voiceMode: 'browser',
     activeTab: 'overview',
     leads: [],
+    board: [],
+    leadPage: 1,
+    leadTotal: 0,
+    pageSize: 50,
     selectedLeadId: null,
     copilotHistory: [],
     recording: false,
@@ -146,26 +150,40 @@
     }
   }
 
-  $('#auth-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const endpoint = state.setupAllowed ? '/api/crm/auth/setup' : '/api/crm/auth/login';
-    $('#auth-error').textContent = '';
-    const { res, data } = await api(endpoint, {
-      method: 'POST',
-      body: JSON.stringify({
-        full_name: String(fd.get('full_name') || ''),
-        username: String(fd.get('username') || ''),
-        password: String(fd.get('password') || ''),
-      }),
+  // currentTarget is cleared after a submit handler yields. Keep the form reference
+  // and never clear the fields until the server confirms the write.
+  function bindSave(selector, save, afterSave) {
+    const form = $(selector);
+    const button = form.querySelector('button[type=submit]');
+    const message = form.querySelector('output') || el('output', { class: 'form-error', 'aria-live': 'polite' });
+    if (!message.parentNode) form.appendChild(message);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (button.disabled) return;
+      button.disabled = true;
+      message.textContent = '';
+      let saved = false;
+      try {
+        const result = await save(new FormData(form));
+        if (!result?.res.ok || !result.data?.ok) {
+          message.textContent = result?.data?.error || t('save_failed');
+          return;
+        }
+        saved = true;
+        form.reset();
+        await afterSave(result.data);
+      } catch {
+        message.textContent = t(saved ? 'refresh_failed' : 'save_failed');
+      } finally {
+        button.disabled = false;
+      }
     });
-    if (res.ok && data?.ok) {
-      e.currentTarget.reset();
-      await checkAuth();
-    } else {
-      $('#auth-error').textContent = data?.error || t('auth_failed');
-    }
-  });
+  }
+
+  bindSave('#auth-form', fd => api(state.setupAllowed ? '/api/crm/auth/setup' : '/api/crm/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(Object.fromEntries(fd)),
+  }), checkAuth);
 
   $('#logout-btn').addEventListener('click', async () => {
     await api('/api/crm/auth/logout', { method: 'POST' });
@@ -182,12 +200,32 @@
     $('#page-title').textContent = t(TAB_TITLE_KEYS[tab]);
     $$('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tab}`));
-    $('#sidebar').classList.remove('open');
+    closeMenu();
   }
 
   $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
   $$('[data-jump-tab]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab)));
-  $('#mobile-menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  const menu = $('#mobile-menu-btn');
+  menu.setAttribute('aria-controls', 'sidebar');
+  menu.setAttribute('aria-expanded', 'false');
+  menu.addEventListener('click', () => {
+    $('#sidebar').classList.add('open');
+    menu.setAttribute('aria-expanded', 'true');
+    $('#sidebar .nav-item.active')?.focus();
+  });
+  function closeMenu() {
+    $('#sidebar').classList.remove('open');
+    menu.setAttribute('aria-expanded', 'false');
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && $('#sidebar').classList.contains('open')) {
+      closeMenu();
+      menu.focus();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (!event.target.closest('#mobile-menu-btn, #sidebar')) closeMenu();
+  });
   $('#refresh-btn').addEventListener('click', refreshAll);
 
   // ---------- Render Helpers ----------
@@ -235,21 +273,45 @@
     return params.toString();
   }
 
-  async function loadLeads() {
-    const qs = buildLeadFiltersQuery();
-    const { data } = await api('/api/crm/leads' + (qs ? `?${qs}` : ''));
-    if (!data?.ok) return;
-    state.leads = data.leads || [];
+  let leadRequest = 0;
+  async function loadLeads(page = state.leadPage) {
+    const request = ++leadRequest;
+    const qs = new URLSearchParams(buildLeadFiltersQuery());
+    qs.set('page', String(page));
+    const { data } = await api('/api/crm/leads?' + qs);
+    if (!data?.ok || request !== leadRequest) return;
+    state.leads = data.leads;
+    state.leadPage = data.page;
+    state.pageSize = data.limit;
+    state.leadTotal = data.total;
     renderLeadsTable();
+  }
+
+  // Filters and pagination on the contacts table must not hide opportunities
+  // on the board or remove contacts from the task picker.
+  let boardRequest = 0;
+  async function loadBoard() {
+    const request = ++boardRequest;
+    const items = [];
+    for (let page = 1; ; page++) {
+      const { data } = await api('/api/crm/leads?view=board&page=' + page);
+      if (!data?.ok || request !== boardRequest) return;
+      items.push(...data.leads);
+      if (page * data.limit >= data.total || !data.leads.length) break;
+    }
+    state.board = items;
     renderKanban();
     renderOverviewLeads();
     populateTaskLeadSelect();
   }
 
+  $('#leads-prev').addEventListener('click', () => loadLeads(state.leadPage - 1));
+  $('#leads-next').addEventListener('click', () => loadLeads(state.leadPage + 1));
+
   function renderOverviewLeads() {
     const tbody = $('#overview-leads-body');
     clear(tbody);
-    for (const lead of state.leads.slice(0, 6)) {
+    for (const lead of state.board.slice(0, 6)) {
       const tr = el('tr', { class: 'clickable' });
       tr.addEventListener('click', () => openLeadDrawer(lead.id));
       tr.append(
@@ -267,7 +329,7 @@
       );
       tbody.appendChild(tr);
     }
-    if (state.leads.length === 0) {
+    if (state.board.length === 0) {
       const tr = el('tr');
       tr.appendChild(el('td', { colspan: '7', class: 'muted' }, t('no_leads_yet')));
       tbody.appendChild(tr);
@@ -275,6 +337,14 @@
   }
 
   function renderLeadsTable() {
+    const end = Math.min(state.leadPage * state.pageSize, state.leadTotal);
+    $('#leads-page').textContent = t('lead_range', {
+      first: state.leadTotal ? (state.leadPage - 1) * state.pageSize + 1 : 0,
+      last: end,
+      total: state.leadTotal,
+    });
+    $('#leads-prev').disabled = state.leadPage <= 1;
+    $('#leads-next').disabled = end >= state.leadTotal;
     const tbody = $('#leads-table-body');
     clear(tbody);
     for (const lead of state.leads) {
@@ -322,7 +392,7 @@
     const board = $('#kanban-board');
     clear(board);
     for (const stage of STAGES) {
-      const items = state.leads.filter((l) => l.status === stage);
+      const items = state.board.filter((l) => l.status === stage);
       const totalVal = items.reduce((acc, l) => acc + Number(l.deal_value || 0), 0);
       const col = el('div', { class: 'kanban-col' });
       const head = el('div', { class: 'kanban-head' });
@@ -457,19 +527,13 @@
     await openLeadDrawer(state.selectedLeadId);
   });
 
-  $('#drawer-note-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!state.selectedLeadId) return;
-    const fd = new FormData(e.currentTarget);
+  bindSave('#drawer-note-form', fd => {
     const body = String(fd.get('body') || '').trim();
-    if (!body) return;
-    await api(`/api/crm/leads/${state.selectedLeadId}/notes`, {
-      method: 'POST',
-      body: JSON.stringify({ body }),
+    if (!body || !state.selectedLeadId) return;
+    return api(`/api/crm/leads/${state.selectedLeadId}/notes`, {
+      method: 'POST', body: JSON.stringify({ body }),
     });
-    e.currentTarget.reset();
-    await openLeadDrawer(state.selectedLeadId);
-  });
+  }, () => state.selectedLeadId && openLeadDrawer(state.selectedLeadId));
 
   $('#drawer-delete-btn').addEventListener('click', async () => {
     if (!state.selectedLeadId) return;
@@ -482,8 +546,7 @@
   // ---------- Filters, Export & New Lead ----------
 
   ['#filter-search', '#filter-status', '#filter-source', '#filter-priority'].forEach((sel) => {
-    $(sel).addEventListener('input', loadLeads);
-    $(sel).addEventListener('change', loadLeads);
+    $(sel).addEventListener(sel === '#filter-search' ? 'input' : 'change', () => loadLeads(1));
   });
 
   $('#export-csv-btn').addEventListener('click', () => {
@@ -497,17 +560,15 @@
 
   $('#new-lead-btn').addEventListener('click', () => $('#new-lead-modal').showModal());
   $('#new-lead-close').addEventListener('click', () => $('#new-lead-modal').close());
-  $('#new-lead-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const payload = Object.fromEntries(fd.entries());
+  bindSave('#new-lead-form', fd => {
+    const payload = Object.fromEntries(fd);
     payload.deal_value = Number(payload.deal_value || 0);
-    const { res } = await api('/api/crm/leads', { method: 'POST', body: JSON.stringify(payload) });
-    if (res.ok) {
-      e.currentTarget.reset();
-      $('#new-lead-modal').close();
-      await refreshAll();
-    }
+    return api('/api/crm/leads', { method: 'POST', body: JSON.stringify(payload) });
+  }, async () => {
+    $('#new-lead-modal').close();
+    state.leadPage = 1;
+    for (const input of $$('#tab-leads .toolbar input, #tab-leads .toolbar select')) input.value = '';
+    await refreshAll();
   });
 
   // ---------- Analytics (CRM + Web) ----------
@@ -536,8 +597,8 @@
       $('#overview-funnel'),
       STAGES.map((st) => ({
         label: stageLabel(st),
-        value: crm.by_status?.[st]?.count || 0,
-        display: `${crm.by_status?.[st]?.count || 0} (${fmtMoney(crm.by_status?.[st]?.value || 0)})`,
+        value: crm.funnel?.[st]?.count || 0,
+        display: `${crm.funnel?.[st]?.count || 0} (${fmtMoney(crm.funnel?.[st]?.value || 0)})`,
       }))
     );
 
@@ -703,10 +764,11 @@
     const prev = sel.value;
     clear(sel);
     sel.appendChild(el('option', { value: '' }, t('opt_no_lead')));
-    for (const l of state.leads) {
+    for (const l of state.board) {
       sel.appendChild(el('option', { value: l.id }, `${l.name} (${l.company || sourceLabel(l.source)})`));
     }
     sel.value = prev;
+    if (sel.selectedIndex === -1) sel.value = '';
   }
 
   async function loadTasks() {
@@ -735,22 +797,9 @@
     if (!data.tasks?.length) box.appendChild(el('p', { class: 'muted' }, t('no_tasks')));
   }
 
-  $('#task-create-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const { res } = await api('/api/crm/tasks', {
-      method: 'POST',
-      body: JSON.stringify({
-        title: String(fd.get('title') || ''),
-        lead_id: String(fd.get('lead_id') || ''),
-        due_date: String(fd.get('due_date') || ''),
-      }),
-    });
-    if (res.ok) {
-      e.currentTarget.reset();
-      await refreshAll();
-    }
-  });
+  bindSave('#task-create-form', fd => api('/api/crm/tasks', {
+    method: 'POST', body: JSON.stringify(Object.fromEntries(fd)),
+  }), refreshAll);
 
   $('#seed-demo-btn').addEventListener('click', async () => {
     await api('/api/crm/demo/seed', { method: 'POST' });
@@ -768,9 +817,9 @@
     window.speechSynthesis?.cancel();
   });
 
-  async function speakText(text) {
+  async function speakText(text, localOnly = false) {
     if (!text) return;
-    if (state.voiceMode === 'hybrid_openai') {
+    if (!localOnly && state.voiceMode === 'hybrid_openai') {
       try {
         const res = await fetch('/api/crm/copilot/speak', {
           method: 'POST',
@@ -799,14 +848,15 @@
     }
   }
 
-  function appendCopilotMsg(role, text, suggestedTab = '') {
+  function appendCopilotMsg(role, text, suggestedTab = '', mode = '') {
     const box = $('#copilot-messages');
     const div = el('div', { class: `c-msg ${role}` });
     div.appendChild(el('div', {}, text));
     if (role === 'assistant') {
       const tools = el('div', { class: 'c-msg-tools' });
       const speakBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('btn_listen'));
-      speakBtn.addEventListener('click', () => speakText(text));
+      if (mode && mode !== 'gpt') div.appendChild(el('small', { class: 'muted' }, t('local_answer')));
+      speakBtn.addEventListener('click', () => speakText(text, mode !== 'gpt'));
       tools.appendChild(speakBtn);
       if (suggestedTab && TAB_TITLE_KEYS[suggestedTab]) {
         const navBtn = el(
@@ -833,9 +883,11 @@
       body: JSON.stringify({ question: clean, history: state.copilotHistory }),
     });
     if (res.ok && data?.ok) {
-      state.copilotHistory.push({ role: 'user', content: clean }, { role: 'assistant', content: data.reply });
-      state.copilotHistory = state.copilotHistory.slice(-10);
-      appendCopilotMsg('assistant', data.reply, data.suggestedTab || '');
+      if (data.mode === 'gpt') {
+        state.copilotHistory.push({ role: 'user', content: clean }, { role: 'assistant', content: data.reply });
+        state.copilotHistory = state.copilotHistory.slice(-10);
+      }
+      appendCopilotMsg('assistant', data.reply, data.suggestedTab || '', data.mode);
       if (Array.isArray(data.suggestedPrompts) && data.suggestedPrompts.length) {
         const chips = $('#copilot-chips');
         clear(chips);
@@ -846,7 +898,7 @@
         }
       }
       if ($('#copilot-autospeak').checked) {
-        speakText(data.reply);
+        speakText(data.reply, data.mode !== 'gpt');
       }
     } else {
       appendCopilotMsg('assistant', data?.error || t('copilot_err'));
@@ -916,7 +968,7 @@
   });
 
   function startBrowserSpeechRecognition() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRec = Reflect.get(window, 'SpeechRecognition') || Reflect.get(window, 'webkitSpeechRecognition');
     if (!SpeechRec) {
       appendCopilotMsg('assistant', t('copilot_no_voice'));
       return;
@@ -939,7 +991,7 @@
   }
 
   async function refreshAll() {
-    await Promise.all([loadLeads(), loadAnalytics(), loadWebhooks(), loadTasks()]);
+    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks()]);
   }
 
   checkAuth();

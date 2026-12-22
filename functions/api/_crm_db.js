@@ -149,11 +149,16 @@ export async function listWebhookEvents(db, tenantId, limit = 30) {
   return results || [];
 }
 
+// Keep existing D1 records usable without a destructive data migration.
+function sourceKey(value) {
+  return value === 'ai_concierge' ? 'ai_chat' : value;
+}
+
 export async function createLead(db, tenantId, data) {
   const tid = requireTenant(tenantId);
   const id = generateToken(10);
   const now = utcNowIso();
-  const source = sanitizeEnum(data.source || 'contact_form', VALID_SOURCES, 'webhook');
+  const source = sanitizeEnum(sourceKey(data.source) || 'contact_form', VALID_SOURCES, 'webhook');
   const status = sanitizeEnum(data.status || 'new', VALID_LEAD_STATUSES, 'new');
   const priority = sanitizeEnum(
     data.priority || (source === 'ai_chat' || source === 'ai_audit' ? 'hot' : 'warm'),
@@ -212,7 +217,7 @@ export async function createLead(db, tenantId, data) {
   return getLead(db, tid, id);
 }
 
-export async function listLeads(db, tenantId, filters = {}) {
+function leadQuery(tenantId, filters) {
   const tid = requireTenant(tenantId);
   const where = ['tenant_id = ?'];
   const params = [tid];
@@ -220,13 +225,22 @@ export async function listLeads(db, tenantId, filters = {}) {
     where.push('status = ?');
     params.push(filters.status);
   }
-  if (filters.source && VALID_SOURCES.includes(filters.source)) {
+  const source = sourceKey(filters.source);
+  if (source === 'ai_chat') {
+    where.push("source IN ('ai_concierge', 'ai_chat')");
+  } else if (VALID_SOURCES.includes(source)) {
     where.push('source = ?');
-    params.push(filters.source);
+    params.push(source);
   }
   if (filters.priority && VALID_PRIORITIES.includes(filters.priority)) {
     where.push('priority = ?');
     params.push(filters.priority);
+  }
+  if (filters.identity) {
+    const identity = filters.identity.trim();
+    where.push(`(id = ? OR instr(lower(name), lower(?)) > 0 OR instr(lower(company), lower(?)) > 0
+      OR lower(email) = lower(?) OR phone = ?)`);
+    params.push(identity, identity, identity, identity, identity);
   }
   if (filters.search && filters.search.trim()) {
     const like = `%${filters.search.trim()}%`;
@@ -235,20 +249,49 @@ export async function listLeads(db, tenantId, filters = {}) {
     );
     params.push(like, like, like, like, like, like, like);
   }
-  const limit = Math.max(1, Math.min(Number(filters.limit || 200), 1000));
-  params.push(limit);
+  return { condition: where.join(' AND '), params };
+}
 
-  const { results } = await db
-    .prepare(`SELECT * FROM leads WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`)
-    .bind(...params)
-    .all();
-  return results || [];
+export async function countLeads(db, tenantId, filters = {}) {
+  const { condition, params } = leadQuery(tenantId, filters);
+  const row = await db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${condition}`).bind(...params).first();
+  return row.n;
+}
+
+export async function listLeads(db, tenantId, filters = {}) {
+  const { condition, params } = leadQuery(tenantId, filters);
+  const limit = Math.min(1000, Math.max(1, Math.trunc(Number(filters.limit) || 200)));
+  const offset = Math.max(0, Math.trunc(Number(filters.offset) || 0));
+  const columns = filters.compact ? 'id, name, company, source, interest, status, priority, deal_value, created_at' : '*';
+  const { results } = await db.prepare(
+    `SELECT ${columns} FROM leads WHERE ${condition} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
+  ).bind(...params, limit, offset).all();
+  return results.map(row => ({ ...row, source: sourceKey(row.source) }));
+}
+
+// The rowid cursor keeps new inserts from shifting subsequent batches.
+export async function* exportLeadBatches(db, tenantId, filters) {
+  const { condition, params } = leadQuery(tenantId, filters);
+  let cursor;
+  const batchSize = 250;
+  while (true) {
+    const query = db.prepare(`SELECT rowid AS cursor_id, * FROM leads WHERE ${condition}
+      ${cursor ? 'AND (created_at, rowid) < (?, ?)' : ''}
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`);
+    const { results } = await query.bind(...params, ...(cursor || []), batchSize).all();
+    if (!results.length) return;
+    const last = results.at(-1);
+    cursor = [last.created_at, last.cursor_id];
+    yield results.map(({ cursor_id, ...row }) => ({ ...row, source: sourceKey(row.source) }));
+    if (results.length < batchSize) return;
+  }
 }
 
 export async function getLead(db, tenantId, leadId) {
   const tid = requireTenant(tenantId);
   const lead = await db.prepare('SELECT * FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
   if (!lead) return null;
+  lead.source = sourceKey(lead.source);
   const { results: notes } = await db
     .prepare(
       `SELECT n.id, n.author, n.body, n.created_at
@@ -385,7 +428,9 @@ export async function updateTask(db, tenantId, taskId, status) {
 
 export async function recordVisit(db, tenantId, data) {
   const tid = requireTenant(tenantId);
-  const id = generateToken(10);
+  const event = sanitizeText(data.event_name || 'pageview', 60);
+  const view = (event === 'pageview' || event === 'page_timing') && /^[a-f0-9-]{32,36}$/i.test(data.view_id || '');
+  const id = view ? tid + ':' + data.view_id : generateToken(10);
   const now = utcNowIso();
   const dwell = Math.max(0, Math.min(Math.round(Number(data.dwell_seconds || 0) || 0), 86400));
   const scroll = Math.max(0, Math.min(Math.round(Number(data.scroll_depth || 0) || 0), 100));
@@ -396,7 +441,12 @@ export async function recordVisit(db, tenantId, data) {
         referrer, referrer_domain, utm_source, utm_medium, utm_campaign,
         dwell_seconds, scroll_depth, event_name, cta_label, device_type,
         browser, os, screen_res, language, country, city, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        dwell_seconds = MAX(site_visits.dwell_seconds, excluded.dwell_seconds),
+        scroll_depth = MAX(site_visits.scroll_depth, excluded.scroll_depth)
+      WHERE site_visits.tenant_id = excluded.tenant_id AND site_visits.session_id = excluded.session_id
+        AND site_visits.visitor_id = excluded.visitor_id AND site_visits.event_name = 'pageview'`
     )
     .bind(
       id,
@@ -413,7 +463,7 @@ export async function recordVisit(db, tenantId, data) {
       sanitizeText(data.utm_campaign || '', 160),
       dwell,
       scroll,
-      sanitizeText(data.event_name || 'pageview', 60),
+      view ? 'pageview' : event,
       sanitizeText(data.cta_label || '', 160),
       sanitizeText(data.device_type || 'desktop', 30),
       sanitizeText(data.browser || 'Other', 40),
@@ -431,15 +481,16 @@ export async function recordVisit(db, tenantId, data) {
 export async function getCrmAnalytics(db, tenantId, days = 30) {
   const tid = requireTenant(tenantId);
   const since = new Date(Date.now() - days * 86400 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const [totalRow, statusRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow] =
+  const [totalRow, statusRows, funnelRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow] =
     await Promise.all([
       db.prepare('SELECT COUNT(*) AS c FROM leads WHERE tenant_id = ?').bind(tid).first(),
       db.prepare('SELECT status, COUNT(*) AS c, SUM(deal_value) AS v FROM leads WHERE tenant_id = ? GROUP BY status').bind(tid).all(),
-      db.prepare('SELECT source, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY source ORDER BY c DESC').bind(tid).all(),
+      db.prepare('SELECT status, COUNT(*) AS c, SUM(deal_value) AS v FROM leads WHERE tenant_id = ? AND created_at >= ? GROUP BY status').bind(tid, since).all(),
+      db.prepare("SELECT CASE WHEN source='ai_concierge' THEN 'ai_chat' ELSE source END AS channel, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY channel ORDER BY c DESC").bind(tid).all(),
       db.prepare('SELECT interest, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY interest ORDER BY c DESC LIMIT 8').bind(tid).all(),
       db.prepare('SELECT utm_source, utm_campaign, COUNT(*) AS c FROM leads WHERE tenant_id = ? GROUP BY utm_source, utm_campaign ORDER BY c DESC LIMIT 10').bind(tid).all(),
       db.prepare('SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS c FROM leads WHERE tenant_id = ? AND created_at >= ? GROUP BY d ORDER BY d ASC').bind(tid, since).all(),
-      db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status != 'lost'").bind(tid).first(),
+      db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status NOT IN ('won', 'lost')").bind(tid).first(),
       db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status = 'won'").bind(tid).first(),
       db.prepare("SELECT COUNT(*) AS c FROM tasks WHERE tenant_id = ? AND status = 'open'").bind(tid).first(),
     ]);
@@ -463,7 +514,8 @@ export async function getCrmAnalytics(db, tenantId, days = 30) {
     won_value: Number(wonRow?.v || 0),
     open_tasks: Number(taskRow?.c || 0),
     by_status: byStatus,
-    by_source: (sourceRows.results || []).map((r) => ({ source: r.source, count: Number(r.c || 0) })),
+    funnel: Object.fromEntries(funnelRows.results.map(r => [r.status, { count: r.c, value: r.v }])),
+    by_source: (sourceRows.results || []).map((r) => ({ source: r.channel, count: Number(r.c || 0) })),
     by_interest: (interestRows.results || []).map((r) => ({ interest: r.interest, count: Number(r.c || 0) })),
     by_campaign: (campRows.results || []).map((r) => ({
       utm_source: r.utm_source || 'Direct',
@@ -482,10 +534,10 @@ export async function getWebAnalytics(db, tenantId, days = 30) {
       .prepare(
         `SELECT COUNT(*) AS total_events,
                 SUM(CASE WHEN event_name = 'pageview' THEN 1 ELSE 0 END) AS pageviews,
-                COUNT(DISTINCT visitor_id) AS unique_visitors,
-                COUNT(DISTINCT session_id) AS sessions,
-                COALESCE(AVG(NULLIF(dwell_seconds, 0)), 0) AS avg_dwell,
-                COALESCE(AVG(NULLIF(scroll_depth, 0)), 0) AS avg_scroll
+                COUNT(DISTINCT CASE WHEN event_name = 'pageview' THEN visitor_id END) AS unique_visitors,
+                COUNT(DISTINCT CASE WHEN event_name = 'pageview' THEN session_id END) AS sessions,
+                AVG(CASE WHEN event_name = 'pageview' THEN NULLIF(dwell_seconds, 0) END) AS avg_dwell,
+                AVG(CASE WHEN event_name = 'pageview' THEN NULLIF(scroll_depth, 0) END) AS avg_scroll
          FROM site_visits WHERE tenant_id = ? AND created_at >= ?`
       )
       .bind(tid, since)
@@ -494,29 +546,31 @@ export async function getWebAnalytics(db, tenantId, days = 30) {
       .prepare(
         `SELECT CASE WHEN utm_source != '' THEN utm_source ELSE referrer_domain END AS origin,
                 COUNT(*) AS c, AVG(NULLIF(dwell_seconds, 0)) AS avg_d
-         FROM site_visits WHERE tenant_id = ? AND created_at >= ?
+         FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name = 'pageview'
          GROUP BY origin ORDER BY c DESC LIMIT 10`
       )
       .bind(tid, since)
       .all(),
     db
-      .prepare('SELECT device_type, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY device_type ORDER BY c DESC')
+      .prepare('SELECT device_type, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name = \'pageview\' GROUP BY device_type ORDER BY c DESC')
       .bind(tid, since)
       .all(),
     db
-      .prepare('SELECT country, city, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY country, city ORDER BY c DESC LIMIT 8')
+      .prepare('SELECT country, city, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name = \'pageview\' GROUP BY country, city ORDER BY c DESC LIMIT 8')
       .bind(tid, since)
       .all(),
     db
-      .prepare('SELECT page_path, COUNT(*) AS c, AVG(NULLIF(dwell_seconds, 0)) AS avg_d FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY page_path ORDER BY c DESC LIMIT 8')
+      .prepare('SELECT page_path, COUNT(*) AS c, AVG(NULLIF(dwell_seconds, 0)) AS avg_d FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name = \'pageview\' GROUP BY page_path ORDER BY c DESC LIMIT 8')
       .bind(tid, since)
       .all(),
     db
-      .prepare("SELECT event_name, cta_label, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name != 'pageview' GROUP BY event_name, cta_label ORDER BY c DESC LIMIT 10")
+      .prepare(`SELECT CASE WHEN event_name = 'ai_concierge_open' THEN 'ai_chat_open' ELSE event_name END AS action,
+        cta_label, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ?
+        AND event_name NOT IN ('pageview', 'page_timing') GROUP BY action, cta_label ORDER BY c DESC LIMIT 10`)
       .bind(tid, since)
       .all(),
     db
-      .prepare('SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? GROUP BY d ORDER BY d ASC')
+      .prepare('SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS c FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name = \'pageview\' GROUP BY d ORDER BY d ASC')
       .bind(tid, since)
       .all(),
     db
@@ -524,9 +578,9 @@ export async function getWebAnalytics(db, tenantId, days = 30) {
         `SELECT page_path, referrer_domain, utm_source, utm_campaign, dwell_seconds,
                 scroll_depth, event_name, cta_label, device_type, browser, os,
                 country, city, created_at
-         FROM site_visits WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 30`
+         FROM site_visits WHERE tenant_id = ? AND created_at >= ? AND event_name = 'pageview' ORDER BY created_at DESC LIMIT 30`
       )
-      .bind(tid)
+      .bind(tid, since)
       .all(),
   ]);
 
@@ -553,7 +607,7 @@ export async function getWebAnalytics(db, tenantId, days = 30) {
       avg_dwell: Math.round(Number(r.avg_d || 0) * 10) / 10,
     })),
     cta_events: (ctaRows.results || []).map((r) => ({
-      event: r.event_name,
+      event: r.action,
       label: r.cta_label || '—',
       count: Number(r.c || 0),
     })),

@@ -63,6 +63,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   const payload = {
+    view_id: String(body.view_id || '').slice(0, 36),
     visitor_id: String(body.visitor_id || 'anon').slice(0, 80),
     session_id: String(body.session_id || 'sess').slice(0, 80),
     page_url: String(body.page_url || '').slice(0, 500),

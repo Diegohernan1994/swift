@@ -15,6 +15,12 @@
       label_password: 'Password',
       ph_password: 'Min. 12 characters',
       auth_failed: 'Authentication failed.',
+      save_failed: 'Could not confirm the request. Check your connection and try again.',
+      refresh_failed: 'Saved. Refresh the page to see the change.',
+      lead_range: '{first}–{last} of {total} contacts',
+      prev_page: 'Previous',
+      next_page: 'Next',
+      local_answer: 'Local response',
 
       // Nav & Topbar
       nav_overview: 'Overview',
@@ -203,7 +209,7 @@
       copilot_sub_browser: 'CRM-Only Support · Browser Voice Guide',
       copilot_autospeak: 'Auto-Speak',
       copilot_welcome:
-        'Hi — I’m your internal Swift Mini-CRM Copilot. Type or use the mic to ask about any lead, metric, site visit, or step-by-step CRM guide.',
+        'Hi — I’m your internal Swift Mini-CRM Copilot. Ask about metrics, visits or how to use the CRM. To look up a contact, type “Find” followed by their name, company or email.',
       copilot_chip_1: 'Executive CRM briefing',
       copilot_chip_2: 'Which leads are hottest right now?',
       copilot_chip_3: 'Site visits & dwell time analytics',
@@ -233,6 +239,12 @@
       label_password: 'Contraseña',
       ph_password: 'Mínimo 12 caracteres',
       auth_failed: 'Error de autenticación.',
+      save_failed: 'No se pudo confirmar la operación. Revisá tu conexión e intentá nuevamente.',
+      refresh_failed: 'Se guardó el cambio. Actualizá la página para verlo.',
+      lead_range: '{first}–{last} de {total} contactos',
+      prev_page: 'Anterior',
+      next_page: 'Siguiente',
+      local_answer: 'Respuesta local',
 
       // Nav & Topbar
       nav_overview: 'Resumen',
@@ -421,7 +433,7 @@
       copilot_sub_browser: 'Soporte del CRM · Guía por Voz del Navegador',
       copilot_autospeak: 'Leer en voz alta',
       copilot_welcome:
-        '¡Hola! Soy tu Copilot interno de Swift Mini-CRM. Escribime o hablame con el micrófono para consultar cualquier lead, métrica, visita web o pedir una guía paso a paso.',
+        '¡Hola! Soy tu Copilot interno de Swift Mini-CRM. Podés consultar métricas, visitas y cómo usar el CRM. Para ver una ficha, escribí “Buscar” seguido del nombre, empresa o correo.',
       copilot_chip_1: 'Resumen ejecutivo del CRM',
       copilot_chip_2: '¿Cuáles son los leads más calientes?',
       copilot_chip_3: 'Analíticas de visitas y permanencia',

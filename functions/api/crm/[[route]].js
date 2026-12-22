@@ -12,6 +12,7 @@
 import { askCrmCopilot, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
 import {
   addLeadNote,
+  countLeads,
   countUsers,
   createLead,
   createSession,
@@ -20,6 +21,7 @@ import {
   deleteLead,
   deleteSession,
   ensureDefaultTenant,
+  exportLeadBatches,
   getCrmAnalytics,
   getLead,
   getSession,
@@ -60,6 +62,44 @@ const CSV_FIELDS = [
 function csvEscape(val) {
   const s = String(val ?? '');
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function leadFilters(url) {
+  return Object.fromEntries(['status', 'source', 'priority', 'search'].map(key => [key, url.searchParams.get(key) || '']));
+}
+
+function exportLeads(db, tenantId, url, request) {
+  const json = url.searchParams.get('format')?.toLowerCase() === 'json';
+  const batches = exportLeadBatches(db, tenantId, leadFilters(url));
+  const encoder = new TextEncoder();
+  let count = 0;
+  const stream = new ReadableStream({
+    start(controller) {
+      const head = json ? `{"exported_at":"${new Date().toISOString()}","leads":[` : '\ufeff' + CSV_FIELDS.join(',') + '\r\n';
+      controller.enqueue(encoder.encode(head));
+    },
+    async pull(controller) {
+      const { done, value } = await batches.next();
+      if (done) {
+        if (json) controller.enqueue(encoder.encode(`],"count":${count}}`));
+        controller.close();
+        return;
+      }
+      const chunk = json
+        ? (count ? ',' : '') + value.map(row => JSON.stringify(row)).join(',')
+        : value.map(row => CSV_FIELDS.map(key => csvEscape(row[key])).join(',')).join('\r\n') + '\r\n';
+      controller.enqueue(encoder.encode(chunk));
+      count += value.length;
+    },
+    cancel() { return batches.return(); },
+  });
+  return new Response(stream, {
+    headers: {
+      ...buildSecurityHeaders(request),
+      'Content-Type': (json ? 'application/json' : 'text/csv') + '; charset=utf-8',
+      'Content-Disposition': `attachment; filename="swift-crm-leads.${json ? 'json' : 'csv'}"`,
+    },
+  });
 }
 
 async function readJson(request, maxBytes = 128000) {
@@ -314,13 +354,14 @@ export async function onRequest(context) {
 
   // Leads
   if (method === 'GET' && route === 'leads') {
-    const leads = await listLeads(db, tid, {
-      status: url.searchParams.get('status') || '',
-      source: url.searchParams.get('source') || '',
-      priority: url.searchParams.get('priority') || '',
-      search: url.searchParams.get('search') || '',
-    });
-    return jsonResponse(request, 200, { ok: true, leads });
+    const filters = leadFilters(url);
+    const compact = url.searchParams.get('view') === 'board';
+    const limit = compact ? 500 : 50;
+    const total = await countLeads(db, tid, filters);
+    const requested = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
+    const page = Math.min(requested, Math.max(1, Math.ceil(total / limit)));
+    const leads = await listLeads(db, tid, { ...filters, compact, limit, offset: (page - 1) * limit });
+    return jsonResponse(request, 200, { ok: true, leads, total, page, limit });
   }
 
   if (method === 'POST' && route === 'leads') {
@@ -334,36 +375,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'GET' && route === 'leads/export') {
-    const fmt = (url.searchParams.get('format') || 'csv').toLowerCase();
-    const leads = await listLeads(db, tid, {
-      status: url.searchParams.get('status') || '',
-      source: url.searchParams.get('source') || '',
-      priority: url.searchParams.get('priority') || '',
-      search: url.searchParams.get('search') || '',
-      limit: 1000,
-    });
-    if (fmt === 'json') {
-      return new Response(JSON.stringify({ exported_at: new Date().toISOString(), count: leads.length, leads }, null, 2), {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Content-Disposition': 'attachment; filename="swift-crm-leads.json"',
-          ...buildSecurityHeaders(request),
-        },
-      });
-    }
-    const lines = [CSV_FIELDS.join(',')];
-    for (const row of leads) {
-      lines.push(CSV_FIELDS.map((f) => csvEscape(row[f])).join(','));
-    }
-    return new Response('\ufeff' + lines.join('\r\n'), {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="swift-crm-leads.csv"',
-        ...buildSecurityHeaders(request),
-      },
-    });
+    return exportLeads(db, tid, url, request);
   }
 
   if (segments[0] === 'leads' && segments[1] && segments.length === 2) {

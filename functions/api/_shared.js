@@ -163,15 +163,28 @@ export async function deliverLead(request, env, lead) {
     return { delivered: savedToD1, mode: savedToD1 ? 'd1' : 'unconfigured' };
   }
 
-  const rawBody = JSON.stringify(payload);
-  const headers = await signWebhookHeaders(webhookSecret, rawBody);
-
-  const response = await fetch(webhookUrl, {
-    method: 'POST',
-    headers,
-    body: rawBody,
-    signal: AbortSignal.timeout(10000),
-  });
-
-  return { delivered: response.ok || savedToD1, mode: savedToD1 ? 'd1+webhook' : 'webhook', status: response.status };
+  const mode = savedToD1 ? 'd1+webhook' : 'webhook';
+  let status = 0;
+  try {
+    const body = JSON.stringify(payload);
+    const headers = await signWebhookHeaders(webhookSecret, body);
+    // Retry only a signed notification with the same event ID, never the D1 insert.
+    const attempts = savedToD1 && webhookSecret ? 2 : 1;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const response = await fetch(webhookUrl, {
+          method: 'POST', headers, body, signal: AbortSignal.timeout(5000),
+        });
+        status = response.status;
+        if (response.ok) return { delivered: true, mode, status };
+        if (status < 500) break;
+      } catch {
+        status = 0;
+      }
+    }
+  } catch {
+    status = 0;
+  }
+  console.warn('Lead notification failed', { status, savedToD1 });
+  return { delivered: savedToD1, mode, status };
 }

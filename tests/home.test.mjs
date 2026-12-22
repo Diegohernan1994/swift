@@ -1,12 +1,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rmdir, unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { once } from 'node:events';
+import { launchSite } from './site.mjs';
 import { chromium } from 'playwright-core';
 
-let server, browser, origin, inbox;
+let server, browser, origin;
 const errors = [];
 const viewports = [
   [240, 320], [280, 653], [320, 568], [360, 800], [375, 667], [390, 844], [430, 932],
@@ -18,25 +15,14 @@ const viewports = [
 ];
 
 before(async () => {
-  inbox = await mkdtemp(join(tmpdir(), 'swift-test-'));
-  process.env.SWIFT_INBOX = inbox;
-  process.env.ASTRO_NODE_AUTOSTART = 'disabled';
-  process.env.HOST = '127.0.0.1';
-  process.env.PORT = '0';
-  const app = await import('../dist/server/entry.mjs');
-  ({ server } = app.startServer());
-  if (!server.server.listening) await once(server.server, 'listening');
-  origin = 'http://127.0.0.1:' + server.server.address().port;
+  server = await launchSite();
+  origin = server.origin;
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
 });
 
 after(async () => {
   await browser?.close();
   await server?.stop();
-  if (inbox) {
-    await unlink(join(inbox, 'contacts.jsonl')).catch(err => { if (err.code !== 'ENOENT') throw err; });
-    await rmdir(inbox);
-  }
   assert.deepEqual(errors, []);
 });
 
@@ -70,6 +56,7 @@ test('No lateral overflow, clipped text or overlapping columns at ' + viewports.
       const visible = [...document.querySelectorAll('h1,h2,h3,h4,p,.overview li,article img,.feature img,.stats a,.intro a,form button,input,textarea')];
       for (const el of visible) {
         const r = el.getBoundingClientRect();
+        if (el.closest('[hidden], .hp-field') || el.type === 'hidden' || !el.getClientRects().length) continue;
         if (!r.width || r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 1) {
           problems.push('outside ' + (el.textContent || el.tagName).slice(0, 30));
         }
@@ -109,7 +96,7 @@ test('The saved desktop and phone hero dimensions are preserved', async () => {
 test('Navigation, keyboard dismissal and all calls to action', async () => {
   for (const [width, height] of [[320, 568], [844, 390], [1440, 900], [3840, 2160]]) {
     const page = await open(width, height);
-    const toggle = page.locator('header button');
+    const toggle = page.locator('header .toggle');
     await toggle.click();
     await page.keyboard.press('Escape');
     await page.locator('dialog').waitFor({ state: 'hidden' });
@@ -148,7 +135,7 @@ test('Partner controls, mobile and desktop video, motion preference', async () =
 });
 
 
-test('Contact form validates submissions and writes once to an isolated test inbox', async () => {
+test('Contact form validates submissions and writes once to the isolated CRM', async () => {
   const page = await open(390, 844);
   const data = {
     name: 'Test Person',
@@ -161,19 +148,16 @@ test('Contact form validates submissions and writes once to an isolated test inb
     method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ ...data, email: 'invalid' }),
   });
   assert.equal(invalid.status, 400);
-  assert.equal(await page.locator('form').evaluate(el => el.checkValidity()), false);
-  for (const [name, value] of Object.entries(data)) await page.locator('[name="' + name + '"]').fill(value);
-  assert.equal(await page.locator('form').evaluate(el => el.checkValidity()), true);
+  assert.equal(await page.locator('#form form').evaluate(el => el.checkValidity()), false);
+  for (const [name, value] of Object.entries(data)) await page.locator('#form form [name="' + name + '"]').fill(value);
+  assert.equal(await page.locator('#form form').evaluate(el => el.checkValidity()), true);
   const response = page.waitForResponse(resp => resp.url().endsWith('/api/contact'));
-  await page.locator('form button').click();
+  await page.locator('#form form button').click();
   assert.equal((await response).status(), 201);
-  await page.locator('output').waitFor({ state: 'visible' });
-  assert.match(await page.locator('output').textContent(), /Thank you/);
-  const content = await readFile(join(inbox, 'contacts.jsonl'), 'utf8');
-  const { receivedAt, ...entry } = JSON.parse(content);
-  assert.ok(Date.parse(receivedAt));
-  assert.deepEqual(entry, data);
-  assert.equal((await fetch(origin + '/.swift-inbox/contacts.jsonl')).status, 404);
+  await page.locator('#form output').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#form output').textContent(), /Thank you/);
+  const { results } = await server.d1.prepare('SELECT name, email, phone, company, message FROM leads').all();
+  assert.deepEqual(results, [data]);
   await page.close();
 });
 
@@ -203,7 +187,7 @@ test('Touch controls work immediately after swiping the partner logos', async ()
   await page.locator('.toggle').tap();
   await page.locator('nav a[href="#contact"]').tap();
   await page.waitForURL('**/#contact');
-  await page.locator('input[name="name"]').tap();
+  await page.locator('#form input[name="name"]').tap();
   assert.equal(await page.evaluate(() => document.activeElement.name), 'name');
   await page.close();
 });

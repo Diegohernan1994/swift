@@ -97,6 +97,10 @@ button { cursor: pointer; }
 .auth-card h1 { font-size: 1.85rem; line-height: 1.05; }
 .auth-card > p { color: var(--muted); margin: .6rem 0 1.5rem; }
 .auth-form { display: grid; gap: 1rem; }
+.form-error:empty { display: none; }
+button:disabled { cursor: default; opacity: .55; }
+.lead-pagination { margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.lead-pagination output { margin-right: auto; color: var(--muted); }
 .form-error { color: var(--danger); font-weight: 700; font-size: .88rem; }
 
 /* Layout */
@@ -143,10 +147,11 @@ button { cursor: pointer; }
   top: 0;
   z-index: 10;
 }
-.topbar-left { display: flex; align-items: center; gap: .85rem; }
+.topbar { flex-wrap: wrap; }
+.topbar-left { min-width: 0; display: flex; align-items: center; gap: .85rem; }
 .topbar h1 { font-size: 1.5rem; line-height: 1.1; }
 .topbar-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-.mobile-menu-btn { display: none; }
+.mobile-menu-btn { display: none; flex: none; white-space: nowrap; }
 
 .content { padding: 1.5rem 1.75rem 4rem; display: grid; gap: 1.25rem; }
 .tab-panel { display: none; gap: 1.25rem; }
@@ -257,7 +262,7 @@ tbody tr.clickable:hover { background: #faf8fe; }
 .kanban-card-actions { display: flex; justify-content: space-between; margin-top: .35rem; }
 
 /* Webhooks */
-.code-field { display: grid; gap: .35rem; margin-bottom: .9rem; }
+.code-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin-bottom: .9rem; }
 .copy-row { display: flex; gap: .45rem; }
 .copy-row input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: .82rem; background: #faf9fd; }
 .code-block { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: .82rem; background: #0d0d11; color: #e8e3f5; padding: .9rem; border: 0; }
@@ -356,9 +361,64 @@ tbody tr.clickable:hover { background: #faf8fe; }
 
 @media (max-width: 960px) {
   .app-shell { grid-template-columns: 1fr; }
-  .sidebar { position: fixed; inset: 0 auto 0 0; width: 16rem; z-index: 35; transform: translateX(-100%); transition: transform .2s; }
-  .sidebar.open { transform: translateX(0); }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(16rem, 100%);
+    overflow-y: auto;
+    z-index: 35;
+    visibility: hidden;
+    transform: translateX(-100%);
+  }
+  .sidebar.open { visibility: visible; transform: translateX(0); }
+  .sidebar-top { flex-wrap: wrap; }
+  @media (prefers-reduced-motion: no-preference) {
+    .sidebar { transition: transform .2s; }
+  }
   .mobile-menu-btn { display: inline-flex; }
-  .two-col, .drawer-grid, .meta-grid { grid-template-columns: 1fr; }
+  .two-col, .drawer-grid, .meta-grid { grid-template-columns: minmax(0, 1fr); }
   .content { padding: 1rem; }
+}
+.content, .tab-panel, .modal-card, .drawer-body, .copilot-panel, .auth-screen { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.workspace, .drawer, .modal, .task-left, .field, .kanban-col, .card { overflow-wrap: anywhere; }
+.drawer { width: min(36rem, 100%); }
+.copilot-panel { max-height: calc(100dvh - 2.5rem); }
+.copilot-chips { max-height: 25%; overflow-y: auto; }
+.copilot-messages { min-height: 0; }
+.c-msg { flex-shrink: 0; }
+.inline-form select, .inline-form input, .field, .field input, .field textarea, .note-form textarea { min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  .auth-screen { padding: .85rem; }
+  .auth-card { padding: 1.35rem 1rem; }
+  .auth-card-top, .drawer-head { flex-wrap: wrap; }
+  .topbar { gap: .65rem; padding: .8rem 1rem; }
+  .topbar h1 { font-size: 1.25rem; }
+  .topbar-actions { width: 100%; gap: .45rem; }
+  .topbar-actions .btn { flex: 1 1 auto; padding: .5rem .6rem; }
+  .toolbar > :is(input,select), .toolbar-right, .inline-form > :is(input,select,button) { width: 100%; }
+  .toolbar-right > button { flex: 1 1 auto; }
+  .card, .modal-card, .drawer-head, .drawer-body { padding: 1rem; }
+  .copilot-panel { inset: auto .5rem .5rem; width: auto; max-height: calc(100dvh - 1rem); }
+  .copilot-head { flex-wrap: wrap; padding: .7rem; }
+  .copilot-head-actions { flex-wrap: wrap; }
+  .copilot-head-actions { justify-content: space-between; flex: 1 1 auto; }
+  .copilot-composer input, .field input, .inline-form input, .auth-form input { font-size: 16px; }
+  .copilot-composer { padding: .45rem; }
+  .copilot-composer button { padding-inline: .5rem; }
+  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+  .task-left { min-width: 0; }
+  .task-row { flex-wrap: wrap; }
+  .copy-row { flex-wrap: wrap; }
+  .copy-row input { flex: 1 0 min(100%, 9rem); }
+  .copy-row button { flex: 1 1 auto; }
+  .code-block { resize: vertical; }
+}
+@media (max-height: 530px) {
+  .topbar { position: static; }
+  .copilot-panel { bottom: .5rem; max-height: calc(100dvh - 1rem); }
+  .copilot-head { padding: .45rem .7rem; }
+  .copilot-head span, .copilot-chips { display: none; }
+}
+@media (min-width: 1921px) {
+  html, body { font-size: clamp(15px, .78125vw, 24px); }
 }
