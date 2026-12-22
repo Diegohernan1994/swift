@@ -2006,6 +2006,12 @@
   }
 
   function renderSupportPreviews() {
+    const label = $('#support-files-label');
+    if (label) {
+      label.textContent = supportAttachments.length
+        ? `${supportAttachments.length} image${supportAttachments.length === 1 ? '' : 's'} attached`
+        : 'No files selected';
+    }
     const box = $('#support-previews');
     if (!box) return;
     clear(box);

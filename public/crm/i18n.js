@@ -23,7 +23,7 @@
       local_answer: 'Local response',
 
       // Nav & Topbar
-      nav_agent: 'Agente Swift',
+      nav_agent: 'Swift Agent',
       nav_overview: 'Overview',
       nav_leads: 'Leads & Contacts',
       nav_pipeline: 'Pipeline Kanban',
@@ -34,7 +34,7 @@
       btn_sign_out: 'Sign Out',
       btn_menu: 'Menu',
       btn_refresh: 'Refresh',
-      btn_open_copilot: 'Agente Swift',
+      btn_open_copilot: 'Swift Agent',
 
       // Overview
       empty_title: 'Your CRM is clean and ready.',
@@ -209,7 +209,7 @@
       agent_greeting: 'What shall we explore',
       agent_today: 'today?',
       agent_hint: 'Swift asks for confirmation before saving changes.',
-      agent_thread: 'Conversation with Agente Swift',
+      agent_thread: 'Conversation with Swift Agent',
       agent_actions: 'Quick actions',
       agent_modes: 'Answer mode',
       agent_swift: 'Direct answers from your CRM',
@@ -235,7 +235,7 @@
       btn_ask: 'Ask',
       btn_listen: 'Listen',
       btn_open_tab: 'Open {tab} →',
-      copilot_err: 'Could not reach Agente Swift.',
+      copilot_err: 'Could not reach Swift Agent.',
       copilot_no_voice: 'Voice input is not supported in this browser. Type your question below.',
       kb_stages_label: 'Columns:',
       kb_fields_label: 'Card modules:',
@@ -401,7 +401,7 @@
       local_answer: 'Respuesta local',
 
       // Nav & Topbar
-      nav_agent: 'Agente Swift',
+      nav_agent: 'Swift Agent',
       nav_overview: 'Resumen',
       nav_leads: 'Leads y Contactos',
       nav_pipeline: 'Pipeline Kanban',
@@ -412,7 +412,7 @@
       btn_sign_out: 'Cerrar Sesión',
       btn_menu: 'Menú',
       btn_refresh: 'Actualizar',
-      btn_open_copilot: 'Agente Swift',
+      btn_open_copilot: 'Swift Agent',
 
       // Overview
       empty_title: 'Tu CRM está limpio y listo.',

@@ -113,7 +113,7 @@
         </div>
 
         <nav class="side-nav" aria-label="CRM sections">
-          <button type="button" class="nav-item active" data-tab="agent"><svg class="crm-icon" aria-hidden="true"><use href="#ci-spark"/></svg><span data-i18n="nav_agent">Agente Swift</span></button>
+          <button type="button" class="nav-item active" data-tab="agent"><svg class="crm-icon" aria-hidden="true"><use href="#ci-spark"/></svg><span data-i18n="nav_agent">Swift Agent</span></button>
           <button type="button" class="nav-item" data-tab="overview"><svg class="crm-icon" aria-hidden="true"><use href="#ci-overview"/></svg><span data-i18n="nav_overview">Overview</span></button>
           <button type="button" class="nav-item" data-tab="leads"><svg class="crm-icon" aria-hidden="true"><use href="#ci-leads"/></svg><span data-i18n="nav_leads">Leads &amp; Contacts</span></button>
           <button type="button" class="nav-item" data-tab="pipeline"><svg class="crm-icon" aria-hidden="true"><use href="#ci-pipeline"/></svg><span data-i18n="nav_pipeline">Pipeline Kanban</span></button>
@@ -139,7 +139,7 @@
           <div class="topbar-left">
             <button type="button" class="btn ghost small mobile-menu-btn" id="mobile-menu-btn" data-i18n-label="btn_menu"><svg class="crm-icon" aria-hidden="true"><use href="#ci-menu"/></svg><span data-i18n="btn_menu">Menu</span></button>
             <svg class="crm-icon agent-heading-icon" aria-hidden="true"><use href="#ci-spark"/></svg>
-            <h1 id="page-title" data-i18n="nav_agent">Agente Swift</h1>
+            <h1 id="page-title" data-i18n="nav_agent">Swift Agent</h1>
           </div>
           <div class="topbar-actions">
             <div class="lang-switch" role="group" aria-label="Language" hidden>
@@ -155,19 +155,19 @@
             </label>
             <button type="button" class="btn primary small" id="open-copilot-top">
               <svg class="crm-icon agent-edit-icon" aria-hidden="true"><use href="#ci-edit"/></svg>
-              <span data-i18n="btn_open_copilot">Agente Swift</span>
+              <span data-i18n="btn_open_copilot">Swift Agent</span>
             </button>
           </div>
         </header>
 
         <main class="content">
-          <!-- TAB: AGENTE SWIFT (DEFAULT CHAT WITH MASCOT) -->
+          <!-- TAB: SWIFT AGENT (DEFAULT CHAT WITH MASCOT) -->
           <section class="tab-panel active" id="tab-agent">
-            <div class="agent-shell" id="copilot-panel" aria-label="Agente Swift">
+            <div class="agent-shell" id="copilot-panel" aria-label="Swift Agent">
               <div class="agent-intro">
                 <div class="agent-emblem" aria-hidden="true">
                   <i></i><i></i><i></i><i></i>
-                  <span class="agent-avatar" id="crm-swifty-avatar" role="img" aria-label="Agente Swift">
+                  <span class="agent-avatar" id="crm-swifty-avatar" role="img" aria-label="Swift Agent">
                     <svg class="swifty-crm-svg" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
                       <defs>
                         <linearGradient id="crm-hero-plum" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
@@ -664,7 +664,11 @@
                   </div>
                   <div class="field">
                     <label for="support-files" data-i18n="label_sup_files">Screenshots (up to 3 images)</label>
-                    <input id="support-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+                    <div class="file-picker-row">
+                      <label for="support-files" class="btn ghost small file-picker-btn">Choose Files</label>
+                      <span id="support-files-label" class="muted">No files selected</span>
+                      <input id="support-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+                    </div>
                   </div>
                 </div>
                 <div class="field">
