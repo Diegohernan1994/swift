@@ -2,13 +2,74 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <title>Swift CRM | Swift Ad Solutions</title>
     <link rel="icon" type="image/jpeg" href="/media/cropped-swift-512-192x192.jpg" />
     <link rel="preload" href="/fonts/league-spartan.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/crm/styles.css" />
+    <link rel="stylesheet" href="/crm/agent.css" />
   </head>
   <body>
+    <svg class="crm-symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="ci-spark" viewBox="0 0 24 24"><path d="M10 3c.8 6.4 2.6 8.2 9 9-6.4.8-8.2 2.6-9 9-.8-6.4-2.6-8.2-9-9 6.4-.8 8.2-2.6 9-9Z"/><path d="M19 2v6m-3-3h6m-2 11v4m-2-2h4"/></symbol>
+      <symbol id="ci-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></symbol>
+      <symbol id="ci-leads" viewBox="0 0 24 24"><circle cx="10" cy="9" r="3"/><path d="M5 18c.4-5.2 9.6-5.2 10 0M19 6h3m-3 6h3m-3 6h3"/><rect x="3" y="3" width="16" height="18" rx="3"/></symbol>
+      <symbol id="ci-pipeline" viewBox="0 0 24 24"><path d="M6 7v6m6-6v10m6-10v3"/><rect x="2" y="3" width="20" height="18" rx="3"/></symbol>
+      <symbol id="ci-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-17a4 4 0 0 1 0 8m2 3.3c2.5.7 4 2 4 5.7"/></symbol>
+      <symbol id="ci-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m6 5V5m6 11V9"/></symbol>
+      <symbol id="ci-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
+      <symbol id="ci-hooks" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m6.5 15.4 4-7.8m-2.5 10.4h8m-2.5-10.4 4 7.8"/></symbol>
+      <symbol id="ci-tasks" viewBox="0 0 24 24"><path d="m8 12 3 3 9-10M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h9"/></symbol>
+      <symbol id="ci-out" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5M9 12h11"/></symbol>
+      <symbol id="ci-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h14"/></symbol>
+      <symbol id="ci-refresh" viewBox="0 0 24 24"><path d="M20 9a8.4 8.4 0 1 0-.7 7M20 3v6h-6"/></symbol>
+      <symbol id="ci-edit" viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M18 3a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></symbol>
+      <symbol id="ci-newrep" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5m3-14v7m-3.5-3.5h7"/></symbol>
+      <symbol id="ci-newlead" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8m-4-4v8"/></symbol>
+      <symbol id="ci-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.5 2"/></symbol>
+      <symbol id="ci-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+      <symbol id="ci-bolt" viewBox="0 0 24 24"><path d="M14 2 4 13h7l-1 9 10-12h-7l1-8Z" fill="currentColor"/></symbol>
+      <symbol id="ci-layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></symbol>
+      <symbol id="ci-book" viewBox="0 0 24 24"><path d="M12 6Q9 3 2 4v15q7-1 10 2 3-3 10-2V4q-7-1-10 2Zm0 1v13"/></symbol>
+      <symbol id="ci-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="ci-up" viewBox="0 0 24 24"><path stroke-width="2.25" d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+      <symbol id="ci-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></symbol>
+      <symbol id="ci-sound" viewBox="0 0 24 24"><path d="M11 4 6 9H2v6h4l5 5Zm4 5c2 2 2 4 0 6m3-9c4 4 4 8 0 12"/></symbol>
+      <symbol id="ci-shield" viewBox="0 0 24 24"><path d="M12 2c2 2 6 3 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5c2 0 6-1 8-3Z"/><path d="m8.6 12 2.3 2.4 4.6-5"/></symbol>
+      <symbol id="ci-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="ci-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5q0-2-2-2H5a2 2 0 0 0-2 2v9q0 2 2 2"/></symbol>
+      <symbol id="ci-mascot" viewBox="0 0 120 120" fill="none">
+        <defs>
+          <linearGradient id="crm-swifty-plum" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#8B46DC" />
+            <stop offset="0.55" stop-color="#7436BB" />
+            <stop offset="1" stop-color="#CA34FF" />
+          </linearGradient>
+          <linearGradient id="crm-swifty-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#FFC43D" />
+            <stop offset="1" stop-color="#F28500" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="60" cy="111" rx="26" ry="3.8" fill="#9358fc" opacity=".22" />
+        <path d="M32 61C16 65 10 86 18 92C25 98 33 87 37 78Z" fill="url(#crm-swifty-plum)" />
+        <path d="M86 62C101 62 107 49 111 56C115 65 106 82 86 82Z" fill="url(#crm-swifty-plum)" />
+        <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#crm-swifty-plum)" />
+        <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#CA34FF" />
+        <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#7436BB" />
+        <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
+        <path d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#7436BB" />
+        <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#C497FF" stroke-width="3.2" stroke-linecap="round" />
+        <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+        <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
+        <circle cx="91.5" cy="54" r="2.1" fill="#34D399" />
+        <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.6" />
+        <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+        <circle cx="49.8" cy="50.6" r="1.7" fill="#CA34FF" />
+        <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+        <circle cx="72.8" cy="50.6" r="1.7" fill="#CA34FF" />
+        <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#crm-swifty-beak)" />
+      </symbol>
+    </svg>
     <!-- AUTH GATE -->
     <main id="auth-view" class="auth-screen" hidden>
       <div class="auth-card">
@@ -51,15 +112,15 @@
         </div>
 
         <nav class="side-nav" aria-label="CRM sections">
-          <button type="button" class="nav-item active" data-tab="agent" data-i18n="nav_agent">Agente Swift</button>
-          <button type="button" class="nav-item" data-tab="overview" data-i18n="nav_overview">Overview</button>
-          <button type="button" class="nav-item" data-tab="leads" data-i18n="nav_leads">Leads &amp; Contacts</button>
-          <button type="button" class="nav-item" data-tab="pipeline" data-i18n="nav_pipeline">Pipeline Kanban</button>
-          <button type="button" class="nav-item" data-tab="team" data-i18n="nav_team">Sales Team &amp; Shifts</button>
-          <button type="button" class="nav-item" data-tab="crm-analytics" data-i18n="nav_crm_analytics">CRM Analytics</button>
-          <button type="button" class="nav-item" data-tab="web-analytics" data-i18n="nav_web_analytics">Web Analytics</button>
-          <button type="button" class="nav-item" data-tab="webhooks" data-i18n="nav_webhooks">Webhooks &amp; Setup</button>
-          <button type="button" class="nav-item" data-tab="tasks" data-i18n="nav_tasks">Tasks &amp; Follow-Ups</button>
+          <button type="button" class="nav-item active" data-tab="agent"><svg class="crm-icon" aria-hidden="true"><use href="#ci-spark"/></svg><span data-i18n="nav_agent">Agente Swift</span></button>
+          <button type="button" class="nav-item" data-tab="overview"><svg class="crm-icon" aria-hidden="true"><use href="#ci-overview"/></svg><span data-i18n="nav_overview">Overview</span></button>
+          <button type="button" class="nav-item" data-tab="leads"><svg class="crm-icon" aria-hidden="true"><use href="#ci-leads"/></svg><span data-i18n="nav_leads">Leads &amp; Contacts</span></button>
+          <button type="button" class="nav-item" data-tab="pipeline"><svg class="crm-icon" aria-hidden="true"><use href="#ci-pipeline"/></svg><span data-i18n="nav_pipeline">Pipeline Kanban</span></button>
+          <button type="button" class="nav-item" data-tab="team"><svg class="crm-icon" aria-hidden="true"><use href="#ci-team"/></svg><span data-i18n="nav_team">Sales Team &amp; Shifts</span></button>
+          <button type="button" class="nav-item" data-tab="crm-analytics"><svg class="crm-icon" aria-hidden="true"><use href="#ci-chart"/></svg><span data-i18n="nav_crm_analytics">CRM Analytics</span></button>
+          <button type="button" class="nav-item" data-tab="web-analytics"><svg class="crm-icon" aria-hidden="true"><use href="#ci-web"/></svg><span data-i18n="nav_web_analytics">Web Analytics</span></button>
+          <button type="button" class="nav-item" data-tab="webhooks"><svg class="crm-icon" aria-hidden="true"><use href="#ci-hooks"/></svg><span data-i18n="nav_webhooks">Webhooks &amp; Setup</span></button>
+          <button type="button" class="nav-item" data-tab="tasks"><svg class="crm-icon" aria-hidden="true"><use href="#ci-tasks"/></svg><span data-i18n="nav_tasks">Tasks &amp; Follow-Ups</span></button>
         </nav>
 
         <div class="sidebar-footer">
@@ -67,14 +128,15 @@
             <strong id="user-name">Admin</strong>
             <span id="tenant-label">Swift Ad Solutions</span>
           </div>
-          <button type="button" class="btn ghost small full" id="logout-btn" data-i18n="btn_sign_out">Sign Out</button>
+          <button type="button" class="btn ghost small full" id="logout-btn"><svg class="crm-icon" aria-hidden="true"><use href="#ci-out"/></svg><span data-i18n="btn_sign_out">Sign Out</span></button>
         </div>
       </aside>
 
       <div class="workspace">
         <header class="topbar">
           <div class="topbar-left">
-            <button type="button" class="btn ghost small mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle menu" data-i18n="btn_menu">Menu</button>
+            <button type="button" class="btn ghost small mobile-menu-btn" id="mobile-menu-btn" data-i18n-label="btn_menu"><svg class="crm-icon" aria-hidden="true"><use href="#ci-menu"/></svg><span data-i18n="btn_menu">Menu</span></button>
+            <svg class="crm-icon agent-heading-icon" aria-hidden="true"><use href="#ci-spark"/></svg>
             <h1 id="page-title" data-i18n="nav_agent">Agente Swift</h1>
           </div>
           <div class="topbar-actions">
@@ -82,9 +144,16 @@
               <button type="button" class="lang-btn" data-lang="en">EN</button>
               <button type="button" class="lang-btn" data-lang="es">ES</button>
             </div>
-            <button type="button" class="btn ghost small" id="refresh-btn" data-i18n="btn_refresh">Refresh</button>
-            <button type="button" class="btn primary small" id="open-copilot-top" data-i18n="btn_open_copilot">
-              Agente Swift
+            <button type="button" class="btn ghost small" id="refresh-btn" data-i18n-label="btn_refresh">
+              <svg class="crm-icon" aria-hidden="true"><use href="#ci-refresh"/></svg><span data-i18n="btn_refresh">Refresh</span>
+            </button>
+            <label class="agent-sound" data-i18n-label="copilot_autospeak">
+              <input type="checkbox" id="copilot-autospeak" data-i18n-label="copilot_autospeak" />
+              <svg class="crm-icon" aria-hidden="true"><use href="#ci-sound"/></svg>
+            </label>
+            <button type="button" class="btn primary small" id="open-copilot-top">
+              <svg class="crm-icon agent-edit-icon" aria-hidden="true"><use href="#ci-edit"/></svg>
+              <span data-i18n="btn_open_copilot">Agente Swift</span>
             </button>
           </div>
         </header>
@@ -93,71 +162,70 @@
           <!-- TAB: AGENTE SWIFT (DEFAULT CHAT WITH MASCOT) -->
           <section class="tab-panel active" id="tab-agent">
             <div class="agent-shell" id="copilot-panel" aria-label="Agente Swift">
-              <div class="agent-head">
-                <div class="agent-brand">
+              <div class="agent-intro">
+                <div class="agent-emblem" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i>
                   <span class="agent-avatar" aria-hidden="true">
-                    <svg class="swifty-crm-svg" viewBox="0 0 120 120" width="46" height="46" fill="none">
-                      <defs>
-                        <linearGradient id="crm-swifty-plum" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
-                          <stop offset="0" stop-color="#8B46DC" />
-                          <stop offset="0.55" stop-color="#7436BB" />
-                          <stop offset="1" stop-color="#CA34FF" />
-                        </linearGradient>
-                        <linearGradient id="crm-swifty-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
-                          <stop offset="0" stop-color="#FFC43D" />
-                          <stop offset="1" stop-color="#F28500" />
-                        </linearGradient>
-                      </defs>
-                      <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#crm-swifty-plum)" />
-                      <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#CA34FF" />
-                      <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#7436BB" />
-                      <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
-                      <path d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#7436BB" />
-                      <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#0D0D11" stroke-width="3.2" stroke-linecap="round" />
-                      <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-                      <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-                      <circle cx="91.5" cy="54" r="2.1" fill="#34D399" />
-                      <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.6" />
-                      <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
-                      <circle cx="49.8" cy="50.6" r="1.7" fill="#CA34FF" />
-                      <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
-                      <circle cx="72.8" cy="50.6" r="1.7" fill="#CA34FF" />
-                      <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#crm-swifty-beak)" />
-                    </svg>
+                    <svg class="swifty-crm-svg" viewBox="0 0 120 120"><use href="#ci-mascot"/></svg>
                   </span>
-                  <div>
-                    <strong data-i18n="copilot_title">Agente Swift</strong>
-                    <span id="copilot-voice-label">Swift CRM · AI Support &amp; Voice Guide</span>
+                </div>
+                <h2 id="copilot-welcome-msg"><span data-i18n="agent_greeting">What shall we explore</span> <em data-i18n="agent_today">today?</em></h2>
+              </div>
+
+              <div id="copilot-messages" class="agent-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" data-i18n-label="agent_thread"></div>
+
+              <div class="agent-dock">
+                <form id="copilot-form" class="agent-composer" aria-busy="false">
+                  <textarea id="copilot-input" rows="1" name="question" required maxlength="800" autocomplete="off" data-i18n-label="copilot_ph" data-i18n-ph="copilot_ph" placeholder="Ask Swift about your CRM…"></textarea>
+                  <div class="agent-toolbar">
+                    <button type="button" id="agent-add" class="agent-tool" data-i18n-label="agent_actions" aria-expanded="false" aria-controls="agent-actions"><svg class="crm-icon" aria-hidden="true"><use href="#ci-plus"/></svg></button>
+                    <span class="tool-rule" aria-hidden="true"></span>
+                    <button type="button" id="agent-mode" class="agent-tool" aria-expanded="false" aria-controls="agent-modes">
+                      <svg class="crm-icon agent-mode-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Swift</span><svg class="crm-icon" aria-hidden="true"><use href="#ci-down"/></svg>
+                    </button>
+                    <span id="agent-status" role="status" aria-live="polite"></span>
+                    <button type="button" class="agent-tool mic-btn" id="copilot-mic-btn" data-i18n-label="btn_mic" aria-pressed="false"><svg class="crm-icon" aria-hidden="true"><use href="#ci-mic"/></svg></button>
+                    <button type="submit" class="agent-tool send-btn" data-i18n-label="btn_ask"><svg class="crm-icon" aria-hidden="true"><use href="#ci-up"/></svg></button>
                   </div>
-                </div>
-                <div class="agent-head-actions">
-                  <label class="toggle-speak">
-                    <input type="checkbox" id="copilot-autospeak" checked />
-                    <span data-i18n="copilot_autospeak">Auto-Speak</span>
-                  </label>
-                </div>
-              </div>
+                </form>
 
-              <div id="copilot-messages" class="agent-messages" aria-live="polite">
-                <div class="c-msg assistant" id="copilot-welcome-msg" data-i18n="copilot_welcome">
-                  Hi — I’m Agente Swift. Ask me about your leads, metrics, site visits, or how to use any CRM tab.
+                <div id="copilot-chips" class="agent-chips">
+                  <button type="button" class="c-chip" data-prompt="1"><svg class="crm-icon" aria-hidden="true"><use href="#ci-newrep"/></svg><span data-i18n="copilot_chip_1">Add sales rep</span></button>
+                  <button type="button" class="c-chip" data-prompt="2"><svg class="crm-icon" aria-hidden="true"><use href="#ci-newlead"/></svg><span data-i18n="copilot_chip_2">Add new lead</span></button>
+                  <button type="button" class="c-chip" data-prompt="3"><svg class="crm-icon" aria-hidden="true"><use href="#ci-edit"/></svg><span data-i18n="copilot_chip_3">Edit lead</span></button>
+                  <button type="button" class="c-chip" data-prompt="4"><svg class="crm-icon" aria-hidden="true"><use href="#ci-clock"/></svg><span data-i18n="copilot_chip_4">Who is on shift now?</span><span class="agent-mobile-label" data-i18n="agent_shift">On shift now</span></button>
                 </div>
               </div>
-
-              <div id="copilot-chips" class="agent-chips">
-                <button type="button" class="c-chip" data-i18n="copilot_chip_1">Executive CRM briefing</button>
-                <button type="button" class="c-chip" data-i18n="copilot_chip_2">Which leads are hottest right now?</button>
-                <button type="button" class="c-chip" data-i18n="copilot_chip_3">Site visits &amp; dwell time analytics</button>
-                <button type="button" class="c-chip" data-i18n="copilot_chip_4">Guide: how do I connect a webhook?</button>
+              <p class="agent-hint"><svg class="crm-icon" aria-hidden="true"><use href="#ci-shield"/></svg><span data-i18n="agent_hint">Swift asks for confirmation before saving changes.</span></p>
+              <div id="agent-actions" class="agent-popover" role="group" aria-labelledby="agent-action-title" hidden>
+                <strong id="agent-action-title" data-i18n="agent_actions">Quick actions</strong>
+                <button type="button" data-start="create_lead"><svg class="crm-icon" aria-hidden="true"><use href="#ci-newlead"/></svg><span data-i18n="flow_create_lead"></span></button>
+                <button type="button" data-start="create_rep"><svg class="crm-icon" aria-hidden="true"><use href="#ci-newrep"/></svg><span data-i18n="flow_create_rep"></span></button>
+                <button type="button" data-start="update_lead"><svg class="crm-icon" aria-hidden="true"><use href="#ci-edit"/></svg><span data-i18n="flow_update_lead"></span></button>
+                <button type="button" data-start="update_rep"><svg class="crm-icon" aria-hidden="true"><use href="#ci-team"/></svg><span data-i18n="flow_update_rep"></span></button>
+                <button type="button" data-start="create_task"><svg class="crm-icon" aria-hidden="true"><use href="#ci-tasks"/></svg><span data-i18n="flow_create_task"></span></button>
+                <button type="button" data-start="add_note"><svg class="crm-icon" aria-hidden="true"><use href="#ci-book"/></svg><span data-i18n="flow_add_note"></span></button>
               </div>
-
-              <form id="copilot-form" class="agent-composer">
-                <button type="button" class="mic-btn" id="copilot-mic-btn" aria-label="Ask by voice" title="Ask by voice" data-i18n="btn_mic">
-                  Mic
+              <div id="agent-modes" class="agent-popover" role="group" aria-labelledby="agent-mode-title" hidden>
+                <strong id="agent-mode-title" data-i18n="agent_modes">Answer mode</strong>
+                <button type="button" data-mode="swift" aria-pressed="true">
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Swift<small data-i18n="agent_swift"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
                 </button>
-                <input id="copilot-input" name="question" required maxlength="800" autocomplete="off" data-i18n-ph="copilot_ph" placeholder="Ask Agente Swift about leads, visits, or CRM…" />
-                <button type="submit" class="btn primary small" data-i18n="btn_ask">Ask</button>
-              </form>
+                <button type="button" data-mode="deep" aria-pressed="false">
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-layers"/></svg><span>Deep<small data-i18n="agent_deep"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                </button>
+                <button type="button" data-mode="scholar" aria-pressed="false">
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-book"/></svg><span>Scholar<small data-i18n="agent_scholar"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                </button>
+              </div>
+              <dialog id="agent-reset" aria-labelledby="agent-reset-title">
+                <h2 id="agent-reset-title" data-i18n="agent_new">New chat</h2>
+                <p data-i18n="agent_reset"></p>
+                <form method="dialog">
+                  <button value="cancel" autofocus data-i18n="agent_back">Cancel</button>
+                  <button value="reset" data-i18n="agent_new">New chat</button>
+                </form>
+              </dialog>
             </div>
           </section>
 
@@ -549,11 +617,11 @@
           </div>
           <div class="field">
             <label data-i18n="label_deal_val">Deal Value (USD)</label>
-            <input name="deal_value" type="number" min="0" step="50" />
+            <input name="deal_value" type="number" min="0" max="10000000" step="0.01" />
           </div>
           <div class="field">
             <label data-i18n="label_assigned">Assigned To</label>
-            <input name="assigned_to" data-i18n-ph="ph_owner" placeholder="Owner name" />
+            <select name="assigned_to" aria-label="Assigned to"></select>
           </div>
           <button type="submit" class="btn primary small full" data-i18n="btn_save">Save Changes</button>
         </form>
@@ -603,7 +671,7 @@
         <div class="detail-section">
           <h3 data-i18n="sec_notes">Internal Notes</h3>
           <form id="drawer-note-form" class="note-form">
-            <textarea name="body" rows="2" required data-i18n-ph="ph_note" placeholder="Add a call note or follow-up update…"></textarea>
+            <textarea name="body" maxlength="2000" rows="2" required data-i18n-ph="ph_note" placeholder="Add a call note or follow-up update…"></textarea>
             <button type="submit" class="btn primary small" data-i18n="btn_add_note">Add Note</button>
           </form>
           <div id="drawer-notes-list" class="notes-list"></div>
@@ -628,7 +696,7 @@
           <div class="field"><label data-i18n="label_phone">Phone</label><input name="phone" /></div>
           <div class="field"><label data-i18n="th_company">Company</label><input name="company" /></div>
           <div class="field"><label data-i18n="th_interest">Interest / Service</label><input name="interest" value="Discovery Call" /></div>
-          <div class="field"><label data-i18n="label_deal_val">Deal Value (USD)</label><input name="deal_value" type="number" min="0" value="0" /></div>
+          <div class="field"><label data-i18n="label_deal_val">Deal Value (USD)</label><input name="deal_value" type="number" min="0" max="10000000" step="0.01" /></div>
           <div class="field"><label data-i18n="label_city">City</label><input name="city" /></div>
           <div class="field">
             <label data-i18n="label_priority">Priority</label>

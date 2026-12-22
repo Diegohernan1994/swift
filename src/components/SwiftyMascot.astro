@@ -1936,6 +1936,7 @@
   }
 
   @media (max-width: 540px) and (max-height: 510px) {
+    .askb:has(.askb__handoff:not([hidden])) .chat-quick-tabs,
     .askb:has(.askb__handoff:not([hidden])) .askb__dock { display: none; }
     .askb__handoff { max-height: calc(100% - 4rem); }
     .handoff-head { position: sticky; top: -.5rem; padding-block: .25rem; background: var(--ask-chip); }

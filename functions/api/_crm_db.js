@@ -5,6 +5,8 @@
 
 import { generateToken, generateWebhookSecret, hashPassword, sanitizeEnum, sanitizeText } from './_crm_security.js';
 
+import { normalize, validDate, validateFields } from './_crm_identity.js';
+
 export const VALID_LEAD_STATUSES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
 export const VALID_PRIORITIES = ['hot', 'warm', 'cold'];
 export const VALID_SOURCES = ['contact_form', 'ai_chat', 'ai_audit', 'manual', 'webhook'];
@@ -28,10 +30,10 @@ function requireTenant(tenantId) {
 export const VALID_SHIFTS = ['morning', 'afternoon'];
 
 const DEFAULT_SALES_REPS = [
-  { key: 'rep_camila', oldName: 'Camila Torres', name: 'Ethan Parker', email: 'ethan@swiftadsolutions.com', phone: '+1 (818) 555-0101', shift: 'morning', shift_start: 8, shift_end: 14 },
-  { key: 'rep_lucas', oldName: 'Lucas Morales', name: 'Noah Brooks', email: 'noah@swiftadsolutions.com', phone: '+1 (818) 555-0102', shift: 'morning', shift_start: 8, shift_end: 14 },
-  { key: 'rep_valentina', oldName: 'Valentina Ruiz', name: 'Liam Carter', email: 'liam@swiftadsolutions.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 21 },
-  { key: 'rep_mateo', oldName: 'Mateo Silva', name: 'Mason Hayes', email: 'mason@swiftadsolutions.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+  { key: 'rep_camila', name: 'Ethan Parker', email: 'ethan@swiftadsolutions.com', phone: '+1 (818) 555-0101', shift: 'morning', shift_start: 8, shift_end: 14 },
+  { key: 'rep_lucas', name: 'Noah Brooks', email: 'noah@swiftadsolutions.com', phone: '+1 (818) 555-0102', shift: 'morning', shift_start: 8, shift_end: 14 },
+  { key: 'rep_valentina', name: 'Liam Carter', email: 'liam@swiftadsolutions.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+  { key: 'rep_mateo', name: 'Mason Hayes', email: 'mason@swiftadsolutions.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 21 },
 ];
 
 export function getCaliforniaHour(isoString) {
@@ -98,27 +100,42 @@ export async function ensureSalesTables(db, tenantId) {
           .bind(`${tid}_${r.key}`, tid, r.name, r.email, r.phone, r.shift, r.shift_start, r.shift_end, now)
       )
     );
-  } else {
-    // Migrate previously seeded Spanish names to English male names idempotently
-    await db.batch(
-      DEFAULT_SALES_REPS.flatMap((r) => [
-        db
-          .prepare('UPDATE sales_reps SET name = ?, email = ? WHERE id = ? AND tenant_id = ? AND name = ?')
-          .bind(r.name, r.email, `${tid}_${r.key}`, tid, r.oldName),
-        db
-          .prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND assigned_to = ?')
-          .bind(r.name, tid, r.oldName),
-        db
-          .prepare('UPDATE lead_call_clicks SET rep_name = ? WHERE tenant_id = ? AND rep_name = ?')
-          .bind(r.name, tid, r.oldName),
-      ])
-    );
   }
+}
+
+// assigned_to is stored by name. Never rewrite names on a read or guess an owner.
+async function checkRep(db, tid, patch, existing = {}) {
+  const error = validateFields(patch, true);
+  if (error) throw new Error(error);
+  if ('shift' in patch && !VALID_SHIFTS.includes(patch.shift)) throw new Error('Invalid shift.');
+  if ('active' in patch && ![true, false, 0, 1].includes(patch.active)) throw new Error('Invalid active flag.');
+  const morning = (patch.shift ?? existing.shift ?? 'morning') === 'morning';
+  const reset = patch.shift && patch.shift !== existing.shift;
+  const start = Number(patch.shift_start ?? (!reset ? existing.shift_start : null) ?? (morning ? 8 : 14));
+  const end = Number(patch.shift_end ?? (!reset ? existing.shift_end : null) ?? (morning ? 14 : 21));
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 24 || start >= end) {
+    throw new Error('Invalid shift hours.');
+  }
+  if (!('name' in patch || 'email' in patch)) return;
+  const { results } = await db.prepare('SELECT name, email FROM sales_reps WHERE tenant_id = ? AND id <> ?')
+    .bind(tid, existing.id || '').all();
+  if (results.some(r => (patch.name && normalize(r.name) === normalize(patch.name)) ||
+    (patch.email && normalize(r.email) === normalize(patch.email)) ||
+    (patch.name && existing.name && normalize(r.name) === normalize(existing.name)))) {
+    throw new Error('Duplicate sales rep name or email.');
+  }
+}
+
+export async function resolveOwner(db, tenantId, name, expectedId) {
+  const tid = requireTenant(tenantId);
+  const reps = (await listSalesReps(db, tid)).filter(r => normalize(r.name) === normalize(name));
+  return reps.length === 1 && reps[0].active && (!expectedId || reps[0].id === expectedId) ? reps[0] : null;
 }
 
 export async function createSalesRep(db, tenantId, data) {
   const tid = requireTenant(tenantId);
   await ensureSalesTables(db, tid);
+  await checkRep(db, tid, data);
   const name = sanitizeText(data.name || '', 120);
   if (!name) throw new Error('Sales rep name is required.');
   const shift = sanitizeEnum(String(data.shift || 'morning').toLowerCase(), VALID_SHIFTS, 'morning');
@@ -171,7 +188,7 @@ export async function listSalesReps(db, tenantId) {
   const clickByName = {};
   for (const c of clickRows || []) {
     if (c.rep_id) clickById[c.rep_id] = c;
-    if (c.rep_name) clickByName[c.rep_name] = c;
+    if (!c.rep_id && c.rep_name) clickByName[c.rep_name] = c;
   }
 
   return (reps || []).map((rep) => {
@@ -196,6 +213,7 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
   if (!existing) return null;
   const updates = [];
   const params = [];
+  await checkRep(db, tid, patch, existing);
   let renamedFrom = '';
   let renamedTo = '';
   if ('name' in patch) {
@@ -215,14 +233,12 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     updates.push('email = ?');
     params.push(sanitizeText(patch.email, 254));
   }
-  if ('shift' in patch) {
+  if ('shift' in patch && patch.shift !== existing.shift) {
     const sh = sanitizeEnum(patch.shift, VALID_SHIFTS, existing.shift);
     updates.push('shift = ?');
     params.push(sh);
-    if (!('shift_start' in patch) && !('shift_end' in patch)) {
-      updates.push('shift_start = ?', 'shift_end = ?');
-      params.push(sh === 'morning' ? 8 : 14, sh === 'morning' ? 14 : 21);
-    }
+    if (!('shift_start' in patch)) { updates.push('shift_start = ?'); params.push(sh === 'morning' ? 8 : 14); }
+    if (!('shift_end' in patch)) { updates.push('shift_end = ?'); params.push(sh === 'morning' ? 14 : 21); }
   }
   if ('shift_start' in patch) {
     updates.push('shift_start = ?');
@@ -238,30 +254,35 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
   }
   if (!updates.length) return existing;
   params.push(repId, tid);
-  await db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params).run();
+  const statements = [db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params)];
   if (renamedFrom && renamedTo) {
-    await db.batch([
+    statements.push(
       db.prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND assigned_to = ?').bind(renamedTo, tid, renamedFrom),
       db.prepare('UPDATE lead_call_clicks SET rep_name = ? WHERE tenant_id = ? AND rep_id = ?').bind(renamedTo, tid, repId),
-    ]);
+    );
   }
+  await db.batch(statements);
   const reps = await listSalesReps(db, tid);
   return reps.find((r) => r.id === repId) || null;
 }
 
 async function pickRepForTime(db, tenantId, isoTimestamp) {
-  await ensureSalesTables(db, tenantId);
   const reps = await listSalesReps(db, tenantId);
-  const active = reps.filter((r) => r.active);
+  const names = new Map();
+  for (const r of reps) {
+    const key = normalize(r.name);
+    names.set(key, (names.get(key) || 0) + 1);
+  }
+  const active = reps.filter(r => r.active && names.get(normalize(r.name)) === 1);
   if (!active.length) return null;
   const hour = getCaliforniaHour(isoTimestamp);
   let pool = active.filter((r) => hour >= Number(r.shift_start) && hour < Number(r.shift_end));
   if (!pool.length) {
-    // Outside active shift hours (before 08:00 or >= 21:00 PT), queue for the upcoming morning shift
-    const nextShift = hour < 8 || hour >= 21 ? 'morning' : hour < 14 ? 'morning' : 'afternoon';
-    pool = active.filter((r) => r.shift === nextShift);
+    // Use the next actual shift, including custom schedules and the next day.
+    const wait = r => (Number(r.shift_start) - hour + 24) % 24;
+    const next = Math.min(...active.map(wait));
+    pool = active.filter(r => wait(r) === next);
   }
-  if (!pool.length) pool = active;
   // Round-robin by fewest assigned leads
   pool.sort((a, b) => a.assigned_leads - b.assigned_leads || a.name.localeCompare(b.name));
   return pool[0] || null;
@@ -273,7 +294,8 @@ export async function recordCallClick(db, tenantId, leadId, clickedBy = '') {
   const lead = await db.prepare('SELECT id, phone, assigned_to, first_contacted_at FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
   if (!lead) return null;
   const reps = await listSalesReps(db, tid);
-  const rep = reps.find((r) => r.name === lead.assigned_to) || reps.find((r) => r.on_shift_now) || reps[0] || null;
+  const owners = reps.filter(r => r.name === lead.assigned_to);
+  const rep = owners.length === 1 ? owners[0] : null;
   const id = generateToken(10);
   const now = utcNowIso();
   await db
@@ -528,7 +550,7 @@ function isLeadOverdue(row) {
   return Date.now() - createdMs >= OVERDUE_MS;
 }
 
-function enrichLead(row) {
+export function enrichLead(row) {
   if (!row) return row;
   const src = sourceKey(row.source);
   const scored = computeLeadScore({ ...row, source: src });
@@ -569,8 +591,8 @@ export async function createLead(db, tenantId, data) {
       : { score: scored.score, grade: scored.grade, reasons: scored.reasons };
   const qualJson = JSON.stringify(baseQual).slice(0, 4000);
 
-  const assignedToInput = sanitizeText(data.assigned_to || '', 80);
-  const autoRep = assignedToInput ? null : await pickRepForTime(db, tid, data.submission_date_time || now);
+  const assignedToInput = sanitizeText(data.assigned_to || '', 120);
+  const autoRep = assignedToInput ? null : await pickRepForTime(db, tid, data.submission_date_iso || data.submission_date_time || now);
   const assignedTo = assignedToInput || autoRep?.name || '';
 
   await db
@@ -686,12 +708,15 @@ export async function listLeads(db, tenantId, filters = {}) {
 }
 
 // The rowid cursor keeps new inserts from shifting subsequent batches.
-export async function* exportLeadBatches(db, tenantId, filters) {
+export async function* exportLeadBatches(db, tenantId, filters, view = 'export') {
+  const columns = view === 'identity' ? 'id, name, email, phone, company, created_at' :
+    view === 'metrics' ? 'id, name, status, priority, source, assigned_to, deal_value, created_at, first_contacted_at' :
+    view === 'score' ? 'id, name, email, phone, company, city, website, message, ai_summary, utm_source, utm_campaign, source, status, priority, deal_value, assigned_to, first_contacted_at, created_at' : '*';
   const { condition, params } = leadQuery(tenantId, filters);
   let cursor;
   const batchSize = 250;
   while (true) {
-    const query = db.prepare(`SELECT rowid AS cursor_id, * FROM leads WHERE ${condition}
+    const query = db.prepare(`SELECT rowid AS cursor_id, ${columns} FROM leads WHERE ${condition}
       ${cursor ? 'AND (created_at, rowid) < (?, ?)' : ''}
       ORDER BY created_at DESC, rowid DESC LIMIT ?`);
     const { results } = await query.bind(...params, ...(cursor || []), batchSize).all();
@@ -728,20 +753,21 @@ export async function getLead(db, tenantId, leadId) {
       .all(),
     db
       .prepare(
-        `SELECT id, rep_id, rep_name, rep_phone, lead_phone, clicked_by, clicked_at
+        `SELECT id, rep_id, rep_name, rep_phone, lead_phone, clicked_by, clicked_at, COUNT(*) OVER () AS total_clicks
          FROM lead_call_clicks WHERE tenant_id = ? AND lead_id = ? ORDER BY clicked_at DESC LIMIT 50`
       )
       .bind(tid, leadId)
       .all(),
     listSalesReps(db, tid),
   ]);
-  const assignedRep = reps.find((r) => r.name === lead.assigned_to) || null;
+  const owners = reps.filter(r => r.name === lead.assigned_to);
+  const assignedRep = owners.length === 1 ? owners[0] : null;
   const enriched = enrichLead(lead);
   return {
     ...enriched,
     notes: notes || [],
     tasks: tasks || [],
-    call_clicks: (callClicks || []).length,
+    call_clicks: Number(callClicks?.[0]?.total_clicks || 0),
     call_click_log: callClicks || [],
     assigned_rep: assignedRep ? { id: assignedRep.id, name: assignedRep.name, phone: assignedRep.phone, shift: assignedRep.shift } : null,
   };
@@ -778,7 +804,7 @@ export async function updateLead(db, tenantId, leadId, patch) {
     ['phone', 40],
     ['company', 160],
     ['interest', 160],
-    ['assigned_to', 80],
+    ['assigned_to', 120],
     ['city', 120],
     ['website', 240],
   ]) {
@@ -835,7 +861,8 @@ export async function listTasks(db, tenantId) {
 export async function createTask(db, tenantId, data) {
   const tid = requireTenant(tenantId);
   const title = sanitizeText(data.title || '', 240);
-  if (!title) throw new Error('Task title is required.');
+  if (!title || data.title.length > 240) throw new Error('Invalid task title.');
+  if (data.due_date && !validDate(data.due_date)) throw new Error('Invalid due date.');
   const leadId = (data.lead_id || '').trim() || null;
   if (leadId) {
     const exists = await db.prepare('SELECT id FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
@@ -914,11 +941,21 @@ export async function recordVisit(db, tenantId, data) {
   return { id, recorded_at: now };
 }
 
+async function averageLeadScore(db, tid) {
+  let sum = 0;
+  let count = 0;
+  for await (const rows of exportLeadBatches(db, tid, {}, 'score')) {
+    for (const row of rows) sum += computeLeadScore(row).score;
+    count += rows.length;
+  }
+  return count ? Math.round(sum / count) : 0;
+}
+
 export async function getCrmAnalytics(db, tenantId, days = 30) {
   const tid = requireTenant(tenantId);
   const since = new Date(Date.now() - days * 86400 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const overdueCutoff = new Date(Date.now() - OVERDUE_MS).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const [totalRow, statusRows, funnelRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow, overdueRow, scoreRows] =
+  const [totalRow, statusRows, funnelRows, sourceRows, interestRows, campRows, dailyRows, pipeRow, wonRow, taskRow, overdueRow, avgScore] =
     await Promise.all([
       db.prepare('SELECT COUNT(*) AS c FROM leads WHERE tenant_id = ?').bind(tid).first(),
       db.prepare('SELECT status, COUNT(*) AS c, SUM(deal_value) AS v FROM leads WHERE tenant_id = ? GROUP BY status').bind(tid).all(),
@@ -931,12 +968,10 @@ export async function getCrmAnalytics(db, tenantId, days = 30) {
       db.prepare("SELECT COALESCE(SUM(deal_value), 0) AS v FROM leads WHERE tenant_id = ? AND status = 'won'").bind(tid).first(),
       db.prepare("SELECT COUNT(*) AS c FROM tasks WHERE tenant_id = ? AND status = 'open'").bind(tid).first(),
       db.prepare("SELECT COUNT(*) AS c FROM leads WHERE tenant_id = ? AND status = 'new' AND (first_contacted_at IS NULL OR first_contacted_at = '') AND created_at <= ?").bind(tid, overdueCutoff).first(),
-      db.prepare('SELECT email, phone, company, city, website, source, message, ai_summary, utm_source, utm_campaign, deal_value FROM leads WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500').bind(tid).all(),
+      averageLeadScore(db, tid),
     ]);
 
   const total = Number(totalRow?.c || 0);
-  const scoredList = (scoreRows.results || []).map((r) => computeLeadScore(r).score);
-  const avgScore = scoredList.length ? Math.round(scoredList.reduce((a, b) => a + b, 0) / scoredList.length) : 0;
   const byStatus = {};
   for (const r of statusRows.results || []) {
     byStatus[r.status] = { count: Number(r.c || 0), value: Number(r.v || 0) };

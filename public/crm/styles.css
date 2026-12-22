@@ -443,81 +443,7 @@ tbody tr.clickable:hover { background: #faf8fe; }
 .modal::backdrop { background: rgb(0 0 0 / 55%); }
 .modal-card { background: #fff; padding: 1.5rem; border-top: 4px solid var(--purple); display: grid; gap: 1rem; }
 
-/* Agente Swift (Default Embedded Chat View with Mascot) */
-.agent-shell {
-  background: #fff;
-  border: 1px solid #d9d0ee;
-  box-shadow: 0 14px 36px rgb(13 13 17 / 8%);
-  display: flex;
-  flex-direction: column;
-  height: min(44rem, calc(100dvh - 8.5rem));
-  min-height: 26rem;
-  overflow: hidden;
-}
-.agent-head {
-  background: var(--obsidian);
-  color: #fff;
-  padding: .95rem 1.25rem;
-  border-bottom: 3px solid var(--purple);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .75rem;
-  flex-wrap: wrap;
-}
-.agent-brand { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.agent-avatar {
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #2f1a52 0%, #150e24 100%);
-  border: 1.5px solid #9a4dff;
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-.swifty-crm-svg { animation: crm-swifty-float 3.4s ease-in-out infinite; }
-@keyframes crm-swifty-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2.5px); }
-}
-.agent-head strong { display: block; font-size: 1.1rem; line-height: 1.1; }
-.agent-head span { display: block; font-size: .74rem; color: #d5b4ff; margin-top: .15rem; }
-.agent-head-actions { display: flex; align-items: center; gap: .6rem; }
-.toggle-speak { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; color: #e2dcf2; cursor: pointer; }
-.agent-messages {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 1.25rem;
-  background: radial-gradient(60% 45% at 50% 0%, rgb(116 54 187 / 8%), transparent 75%), #faf9fd;
-  display: flex;
-  flex-direction: column;
-  gap: .85rem;
-}
-.c-msg { max-width: min(44rem, 88%); padding: .8rem 1rem; font-size: .95rem; line-height: 1.48; white-space: pre-wrap; word-break: break-word; flex-shrink: 0; }
-.c-msg.assistant { align-self: flex-start; background: #fff; border: 1px solid var(--border); box-shadow: 0 2px 8px rgb(13 13 17 / 4%); }
-.c-msg.user { align-self: flex-end; background: var(--purple); color: #fff; }
-.c-msg-tools { margin-top: .55rem; display: flex; gap: .45rem; flex-wrap: wrap; }
-.agent-chips { padding: .6rem 1.25rem; display: flex; flex-wrap: wrap; gap: .45rem; border-top: 1px solid #eeeaf7; background: #faf9fd; }
-.c-chip { border: 1px solid var(--purple); background: #fff; color: var(--purple); border-radius: 999px; padding: .35rem .75rem; font-size: .76rem; font-weight: 700; transition: background .15s, color .15s; }
-.c-chip:hover { background: var(--purple); color: #fff; }
-.agent-composer { display: flex; gap: .5rem; padding: .85rem 1rem; border-top: 1px solid var(--border); background: #fff; }
-.agent-composer input { flex: 1; min-width: 0; border: 1px solid #d5cfe3; border-radius: .65rem; padding: .65rem .85rem; font-size: .95rem; }
-.agent-composer input:focus { outline: none; border-color: var(--purple); }
-.mic-btn {
-  border: 1px solid var(--obsidian);
-  background: var(--obsidian);
-  color: #fff;
-  border-radius: .65rem;
-  padding: .55rem .9rem;
-  font-size: .74rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .08em;
-}
-.mic-btn.recording { background: var(--danger); border-color: var(--danger); }
-
+/* The advisor workspace has its own stylesheet, agent.css. */
 @media (max-width: 960px) {
   .app-shell { grid-template-columns: 1fr; }
   .sidebar {
@@ -541,10 +467,6 @@ tbody tr.clickable:hover { background: #faf8fe; }
 .content, .tab-panel, .modal-card, .drawer-body, .agent-shell, .auth-screen { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .workspace, .drawer, .modal, .task-left, .field, .kanban-col, .card { overflow-wrap: anywhere; }
 .drawer { width: min(36rem, 100%); }
-.copilot-panel { max-height: calc(100dvh - 2.5rem); }
-.copilot-chips { max-height: 25%; overflow-y: auto; }
-.copilot-messages { min-height: 0; }
-.c-msg { flex-shrink: 0; }
 .inline-form select, .inline-form input, .field, .field input, .field textarea, .note-form textarea { min-width: 0; max-width: 100%; }
 @media (max-width: 640px) {
   .auth-screen { padding: .85rem; }
@@ -557,11 +479,7 @@ tbody tr.clickable:hover { background: #faf8fe; }
   .toolbar > :is(input,select), .toolbar-right, .inline-form > :is(input,select,button) { width: 100%; }
   .toolbar-right > button { flex: 1 1 auto; }
   .card, .modal-card, .drawer-head, .drawer-body { padding: 1rem; }
-  .agent-shell { height: calc(100dvh - 8.5rem); }
-  .agent-head { padding: .75rem .9rem; }
-  .agent-composer input, .field input, .inline-form input, .auth-form input { font-size: 16px; }
-  .agent-composer { padding: .55rem; }
-  .agent-composer button { padding-inline: .6rem; }
+  .field input, .inline-form input, .auth-form input { font-size: 16px; }
   .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
   .task-left { min-width: 0; }
   .task-row { flex-wrap: wrap; }
@@ -572,9 +490,10 @@ tbody tr.clickable:hover { background: #faf8fe; }
 }
 @media (max-height: 530px) {
   .topbar { position: static; }
-  .agent-shell { height: calc(100dvh - 5rem); min-height: 20rem; }
-  .agent-head { padding: .5rem .8rem; }
-  .agent-head span, .agent-chips { display: none; }
+}
+@media (max-width: 420px) {
+  .topbar { padding: .5rem; gap: .4rem; }
+  .topbar-actions .btn { padding-inline: .35rem; font-size: .66rem; }
 }
 @media (min-width: 1921px) {
   html, body { font-size: clamp(15px, .78125vw, 24px); }

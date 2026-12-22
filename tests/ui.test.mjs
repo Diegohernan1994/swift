@@ -46,7 +46,8 @@ test('The CRM signs in, saves once and shows leads, notes and tasks without relo
     await page.fill('#auth-password', password);
     await page.click('#auth-submit');
     await page.waitForSelector('#app-view');
-    await page.waitForSelector('.kpi-card');
+    await page.waitForSelector('#tab-agent.active');
+    await page.waitForSelector('.kpi-card', { state: 'attached' });
   };
   await page.fill('#auth-fullname', 'Swift QA');
   await login();
@@ -77,8 +78,8 @@ test('The CRM signs in, saves once and shows leads, notes and tasks without relo
     await reachable(page, '#open-copilot-top');
     await page.click('#open-copilot-top');
     await reachable(page, '#copilot-input');
-    await reachable(page, '#copilot-close');
-    await page.click('#copilot-close');
+    await reachable(page, '#copilot-form button[type=submit]');
+    await reachable(page, '#copilot-mic-btn');
   }
   await fit(page, 240, 320);
   for (const tab of ['overview', 'leads', 'pipeline', 'webhooks', 'crm-analytics', 'web-analytics']) {
@@ -154,8 +155,12 @@ test('Swifty on small phones, landscape and 4K, text import, long conversation a
   await page.click('.handoff-submit');
   await page.getByText(/Recibimos tu consulta/).waitFor();
   assert.ok(sizesSeen.every(bytes => bytes < 24576));
-  assert.deepEqual((await d1.prepare('SELECT source, priority, utm_source, utm_campaign FROM leads').all()).results,
-    [{ source: 'ai_chat', priority: 'hot', utm_source: 'qa', utm_campaign: 'test' }]);
+  // The CRM scores an email (15), AI chat (18), details (10) and attribution (5).
+  const handoff = (await d1.prepare('SELECT source, priority, ai_qualification_json, utm_source, utm_campaign FROM leads').all()).results;
+  assert.equal(handoff.length, 1);
+  const { ai_qualification_json, ...row } = handoff[0];
+  assert.equal(JSON.parse(ai_qualification_json).score, 48);
+  assert.deepEqual(row, { source: 'ai_chat', priority: 'warm', utm_source: 'qa', utm_campaign: 'test' });
 });
 
 test('An AI audit and the next ordinary form submission retain distinct sources', async t => {
@@ -181,4 +186,211 @@ test('An AI audit and the next ordinary form submission retain distinct sources'
   assert.equal(rows.results[0].priority, 'hot');
   assert.ok(rows.results[0].n > 0);
   assert.deepEqual(rows.results[1], { source: 'contact_form', priority: 'warm', n: 0 });
+});
+
+test('Agent separates questions from fields and saves only a reviewed change on the chosen record', async t => {
+  const { page, d1 } = await open(t, '/crm/');
+  await page.fill('#auth-fullname', 'Equipo QA');
+  await page.fill('#auth-username', 'localadmin');
+  await page.fill('#auth-password', crypto.randomUUID() + 'sA1!');
+  await page.click('#auth-submit');
+  await page.waitForSelector('#tab-agent.active');
+  await page.click('#app-view [data-lang=es]');
+  await page.uncheck('#copilot-autospeak');
+  const messages = page.locator('#copilot-messages .c-msg.assistant > div:first-child');
+  const send = async (input, click = false) => {
+    const before = await messages.count();
+    if (click) await page.click(input);
+    else {
+      await page.fill('#copilot-input', input);
+      await page.press('#copilot-input', 'Enter');
+    }
+    await messages.nth(before).waitFor({ state: 'attached' });
+    await page.waitForSelector('#copilot-form[aria-busy=false]');
+    return (await messages.allTextContents()).slice(before).join('\n');
+  };
+  const confirm = () => send('[data-flow=confirm]', true);
+  const skip = () => send('[data-flow=skip]', true);
+  const cancel = () => send('[data-flow=cancel]', true);
+  const count = async table => (await d1.prepare('SELECT COUNT(*) AS c FROM ' + table).first()).c;
+  await page.waitForSelector('#team-grid .rep-card', { state: 'attached' });
+  const teamSize = await count('sales_reps');
+  await send('[data-i18n=copilot_chip_1]', true);
+  const interrupted = await send('[data-i18n=copilot_chip_4]', true);
+  assert.match(interrupted, /turno.*(California|PT)/);
+  assert.doesNotMatch(interrupted, /teléfono simulado/);
+  assert.equal(await count('sales_reps'), teamSize);
+  assert.match(await send('¿Cuántos leads tengo?'), /Contactos · 0/);
+  assert.match(await send('Luz Vera'), /teléfono.*Luz Vera/);
+  assert.match(await send('123'), /Revisá el dato/);
+  await skip();
+  await send('tarde');
+  assert.match(await send('incorrecto@'), /Revisá el dato/);
+  assert.match(await send('luz@example.com'), /Revisá antes de guardar/);
+  assert.equal(await count('sales_reps'), teamSize);
+  await confirm();
+  assert.equal(await count('sales_reps'), teamSize + 1);
+  const rep = await d1.prepare("SELECT * FROM sales_reps WHERE name='Luz Vera'").first();
+  assert.equal(rep.shift, 'afternoon');
+  await send('Editar vendedor');
+  await send('Luz Vera');
+  await send('turno');
+  await send('mañana');
+  await cancel();
+  assert.equal((await d1.prepare('SELECT shift FROM sales_reps WHERE id=?').bind(rep.id).first()).shift, 'afternoon');
+  await send('Nuevo lead');
+  await send('Ana Ruiz');
+  await skip();
+  await send('ana@example.com');
+  await skip();
+  await skip();
+  assert.match(await send('-500'), /número válido/);
+  assert.match(await send('1250,50'), /USD 1250.5/);
+  assert.equal(await count('leads'), 0);
+  await confirm();
+  const ana = await d1.prepare("SELECT * FROM leads WHERE name='Ana Ruiz'").first();
+  assert.equal(ana.deal_value, 1250.5);
+  await d1.prepare("INSERT INTO leads(id,tenant_id,name,created_at,updated_at) VALUES ('second','swift-main','Ana Torres','2020','2020')").run();
+  await send('Editar lead');
+  assert.match(await send('Ana'), /varias coincidencias/);
+  await send('ana@example.com');
+  await send('vendedor');
+  await send('Luz Vera');
+  await confirm();
+  assert.equal((await d1.prepare("SELECT assigned_to FROM leads WHERE id=?").bind(ana.id).first()).assigned_to, 'Luz Vera');
+  await send('Mover Ana Ruiz a ganado');
+  await cancel();
+  assert.equal((await d1.prepare('SELECT status FROM leads WHERE id=?').bind(ana.id).first()).status, 'new');
+  await send('Mover Ana Ruiz a ganado');
+  await confirm();
+  assert.equal((await d1.prepare('SELECT status FROM leads WHERE id=?').bind(ana.id).first()).status, 'won');
+  assert.equal((await d1.prepare("SELECT status FROM leads WHERE id='second'").first()).status, 'new');
+  await send('Nueva tarea');
+  await send('Hacer seguimiento');
+  await send('Ana Ruiz');
+  assert.match(await send('2026-02-30'), /YYYY-MM-DD/);
+  await send('mañana');
+  await confirm();
+  await send('Agregar nota');
+  await send('Ana Torres');
+  assert.match(await send('¿Quién está de turno ahora?'), /turno/);
+  await send('Confirmó la reunión');
+  await confirm();
+  assert.equal((await d1.prepare('SELECT lead_id FROM tasks').first()).lead_id, ana.id);
+  assert.equal((await d1.prepare('SELECT lead_id FROM lead_notes').first()).lead_id, 'second');
+  assert.equal((await d1.prepare('SELECT body FROM lead_notes').first()).body, 'Confirmó la reunión');
+  await send('Buscar Ana Ruiz');
+  assert.match(await send('¿Y su correo?'), /ana@example.com/);
+  await send('Buscar Alguien Inexistente');
+  assert.doesNotMatch(await send('¿Y su correo?'), /ana@example.com/);
+
+  await page.click('.nav-item[data-tab=leads]');
+  const row = name => page.locator('#leads-table-body tr.clickable').filter({ hasText: name });
+  let releaseDraft;
+  const gate = new Promise(resolve => { releaseDraft = resolve; });
+  await page.route('**/api/crm/leads/*/draft', async route => {
+    await gate;
+    await route.fulfill({ json: { ok: true, subject: 'Ruiz', body: 'Borrador exclusivo de Ruiz', mode: 'local' } });
+  });
+  await row('Ana Ruiz').click();
+  await page.fill('#drawer-note-form textarea', 'Nota sin guardar');
+  const draft = page.waitForRequest(req => req.url().endsWith('/draft'));
+  await page.click('#draft-email-btn');
+  await draft;
+  await page.click('#drawer-close');
+  await row('Ana Torres').click();
+  await page.waitForSelector('#lead-drawer');
+  const response = page.waitForResponse(r => r.url().endsWith('/draft'));
+  releaseDraft();
+  await response;
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.equal(await page.inputValue('#drawer-note-form textarea'), '');
+  assert.equal(await page.inputValue('#drawer-draft-body'), '');
+  assert.equal(await page.isVisible('#drawer-draft-box'), false);
+  await page.selectOption('#drawer-edit-form [name=assigned_to]', 'Noah Brooks');
+  await page.click('#drawer-edit-form button[type=submit]');
+  await page.waitForSelector('#drawer-edit-form button[type=submit]:enabled');
+  assert.equal((await d1.prepare("SELECT assigned_to FROM leads WHERE id='second'").first()).assigned_to, 'Noah Brooks');
+  assert.equal((await d1.prepare('SELECT assigned_to FROM leads WHERE id=?').bind(ana.id).first()).assigned_to, 'Luz Vera');
+});
+
+test('Swift AskBar responds with verified metrics, identifies the CRM source and keeps changes pending', async t => {
+  const { page, d1 } = await open(t, '/crm/');
+  await page.fill('#auth-fullname', 'Agente QA');
+  await page.fill('#auth-username', 'swiftqa');
+  await page.fill('#auth-password', crypto.randomUUID() + 'sA1!');
+  await page.click('#auth-submit');
+  await page.waitForSelector('#tab-agent.active');
+  await page.click('#app-view [data-lang=es]');
+  await d1.prepare("INSERT INTO leads(id,tenant_id,name,status,priority,created_at,updated_at) VALUES " +
+    "('a','swift-main','Prueba A','won','hot','2026-01-01','2026-01-01')," +
+    "('b','swift-main','Prueba B','new','hot','2026-01-01','2026-01-01')," +
+    "('c','swift-main','Prueba C','lost','cold','2026-01-01','2026-01-01')").run();
+  const input = page.locator('#copilot-input');
+  const submit = async question => {
+    const count = await page.locator('.c-msg.assistant').count();
+    await input.fill(question);
+    await input.press('Enter');
+    const message = page.locator('.c-msg.assistant').nth(count);
+    await message.waitFor();
+    await page.waitForSelector('#copilot-form[aria-busy=false]');
+    return message;
+  };
+  assert.ok(await page.locator('#copilot-welcome-msg').isVisible());
+  await input.fill('Prueba');
+  const height = (await input.boundingBox()).height;
+  await input.press('Shift+Enter');
+  await input.pressSequentially('Segunda línea');
+  assert.ok((await input.boundingBox()).height > height);
+  assert.equal(await page.locator('.c-msg.user').count(), 0);
+  await page.click('#agent-mode');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.match(await page.innerText('#agent-mode'), /Deep/);
+  assert.match(await input.inputValue(), /Prueba\nSegunda línea/);
+  const deep = await submit('¿Cuántos leads calientes hay?');
+  assert.match(await deep.innerText(), /caliente · 2[\s\S]+Por etapa[\s\S]+nuevo · 1[\s\S]+ganado · 1/);
+  assert.doesNotMatch(await deep.innerText(), /perdido/);
+  await page.click('#agent-mode');
+  await page.click('[data-mode=scholar]');
+  const scholar = await submit('¿Cuántos leads calientes hay?');
+  assert.match(await scholar.innerText(), /Fuente · Leads y Contactos · .*PT/);
+  await scholar.locator('.agent-jump').click();
+  await page.waitForSelector('#tab-leads.active');
+  await page.click('#open-copilot-top');
+  assert.equal(await page.locator('.c-msg.assistant').count(), 2);
+  await page.click('#agent-mode');
+  await page.click('[data-mode=swift]');
+  const quick = await submit('¿Cuántos leads calientes hay?');
+  assert.doesNotMatch(await quick.innerText(), /Por etapa|Fuente/);
+  await page.click('#open-copilot-top');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.c-msg.assistant').count(), 3);
+  await page.click('#open-copilot-top');
+  await page.click('#agent-reset [value=reset]');
+  await page.waitForSelector('.agent-intro');
+  assert.equal(await page.locator('.c-msg.user').count(), 0);
+
+  for (const [w, h] of [[240, 320], [320, 568], [390, 844], [844, 390], [1440, 900], [3840, 2160]]) {
+    await fit(page, w, h);
+    for (const trigger of ['#agent-add', '#agent-mode']) {
+      await reachable(page, trigger);
+      await page.click(trigger);
+      const popup = page.locator('.agent-popover:visible');
+      const rect = await popup.boundingBox();
+      assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= w && rect.y + rect.height <= h, JSON.stringify({ w, h, rect }));
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator(trigger).getAttribute('aria-expanded'), 'false');
+    }
+  }
+  await fit(page, 390, 844);
+  await page.click('#agent-add');
+  await page.click('[data-start=create_task]');
+  assert.match(await page.innerText('#copilot-messages'), /título de la tarea/);
+  await page.click('[data-flow=cancel]');
+  assert.equal((await d1.prepare('SELECT COUNT(*) AS n FROM tasks').first()).n, 0);
+  assert.equal((await d1.prepare('SELECT COUNT(*) AS n FROM leads').first()).n, 3);
+  await page.click('#app-view [data-lang=en]');
+  await page.click('#agent-mode');
+  assert.match(await page.innerText('#agent-modes'), /Answer mode/);
 });

@@ -62,10 +62,10 @@
     leadTotal: 0,
     pageSize: 50,
     selectedLeadId: null,
-    copilotHistory: [],
+    chatContext: null,
+    chatBusy: false,
     recording: false,
     mediaRecorder: null,
-    audioChunks: [],
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -89,7 +89,7 @@
 
   function fmtMoney(v) {
     const num = Number(v || 0);
-    return '$' + num.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    return '$' + num.toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
 
   function fmtDwell(sec) {
@@ -158,8 +158,8 @@
 
   function updateDynamicLabels() {
     $('#page-title').textContent = t(TAB_TITLE_KEYS[state.activeTab] || 'nav_overview');
-    $('#copilot-voice-label').textContent =
-      state.voiceMode === 'hybrid_openai' ? t('copilot_sub_hybrid') : t('copilot_sub_browser');
+    updateAgentHeader();
+    selectResponseMode(responseMode);
 
     if (!state.authenticated) {
       if (state.setupAllowed) {
@@ -205,6 +205,7 @@
 
   window.addEventListener('swift-crm-lang-change', async () => {
     updateDynamicLabels();
+    renderChatControls();
     if (state.authenticated) {
       renderLeadsTable();
       renderKanban();
@@ -261,7 +262,8 @@
           return;
         }
         saved = true;
-        form.reset();
+        const target = result.data.note?.lead_id || result.data.lead?.id;
+        if (selector !== '#drawer-edit-form' && (selector !== '#drawer-note-form' || target === state.selectedLeadId)) form.reset();
         await afterSave(result.data);
       } catch {
         message.textContent = t(saved ? 'refresh_failed' : 'save_failed');
@@ -280,6 +282,13 @@
     await api('/api/crm/auth/logout', { method: 'POST' });
     state.authenticated = false;
     state.csrfToken = '';
+    drawerRequest++;
+    draftRequest++;
+    state.selectedLeadId = null;
+    $('#lead-drawer').hidden = true;
+    resetConversation();
+    selectResponseMode('swift');
+    $('#copilot-autospeak').checked = false;
     await checkAuth();
   });
 
@@ -287,7 +296,13 @@
 
   function switchTab(tab) {
     if (!TAB_TITLE_KEYS[tab]) return;
+    closeAgentPopover();
+    if (tab !== 'agent' && (state.recording || recognition || micPending)) {
+      chatTurn++;
+      stopDictation();
+    }
     state.activeTab = tab;
+    updateAgentHeader();
     $('#page-title').textContent = t(TAB_TITLE_KEYS[tab]);
     $$('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tab}`));
@@ -613,10 +628,18 @@
 
   // ---------- Lead Detail Drawer ----------
 
+  let drawerRequest = 0;
+  let draftRequest = 0;
   async function openLeadDrawer(leadId) {
+    const request = ++drawerRequest;
     const { data } = await api(`/api/crm/leads/${leadId}`);
-    if (!data?.ok || !data.lead) return;
+    if (request !== drawerRequest || !data?.ok || data.lead?.id !== leadId) return;
+    draftRequest++;
     const lead = data.lead;
+    if (state.selectedLeadId !== leadId) {
+      $('#drawer-note-form').reset();
+      $$('#lead-drawer output').forEach(node => { node.textContent = ''; });
+    }
     state.selectedLeadId = lead.id;
 
     $('#drawer-source-badge').textContent = sourceLabel(lead.source);
@@ -690,7 +713,17 @@
     form.elements.status.value = lead.status;
     form.elements.priority.value = lead.priority;
     form.elements.deal_value.value = lead.deal_value || 0;
-    form.elements.assigned_to.value = lead.assigned_to || '';
+    const owner = form.elements.assigned_to;
+    clear(owner);
+    owner.appendChild(el('option', { value: '' }, t('no_rep_assigned')));
+    for (const rep of state.reps.filter(r => r.active)) {
+      owner.appendChild(el('option', { value: rep.name, 'data-owner-id': rep.id }, rep.name));
+    }
+    if (lead.assigned_to && !Array.from(owner.options).some(o => o.value === lead.assigned_to)) {
+      owner.appendChild(el('option', { value: lead.assigned_to }, lead.assigned_to));
+    }
+    owner.value = lead.assigned_to || '';
+    owner.dataset.initial = owner.value;
 
     const meta = $('#drawer-meta');
     clear(meta);
@@ -742,25 +775,22 @@
   }
 
   $('#drawer-close').addEventListener('click', () => {
+    drawerRequest++;
+    draftRequest++;
     $('#lead-drawer').hidden = true;
     state.selectedLeadId = null;
   });
 
-  $('#drawer-edit-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  bindSave('#drawer-edit-form', fd => {
     if (!state.selectedLeadId) return;
-    const fd = new FormData(e.currentTarget);
-    await api(`/api/crm/leads/${state.selectedLeadId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status: fd.get('status'),
-        priority: fd.get('priority'),
-        deal_value: Number(fd.get('deal_value') || 0),
-        assigned_to: fd.get('assigned_to'),
-      }),
-    });
+    const owner = $('#drawer-edit-form').elements.assigned_to;
+    const payload = Object.fromEntries(fd);
+    if (owner.dataset.initial === owner.value) delete payload.assigned_to;
+    else payload.owner_id = owner.selectedOptions[0]?.dataset.ownerId;
+    return api(`/api/crm/leads/${state.selectedLeadId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  }, async ({ lead }) => {
     await refreshAll();
-    await openLeadDrawer(state.selectedLeadId);
+    if (state.selectedLeadId === lead.id) await openLeadDrawer(lead.id);
   });
 
   bindSave('#drawer-note-form', fd => {
@@ -769,11 +799,16 @@
     return api(`/api/crm/leads/${state.selectedLeadId}/notes`, {
       method: 'POST', body: JSON.stringify({ body }),
     });
-  }, () => state.selectedLeadId && openLeadDrawer(state.selectedLeadId));
+  }, ({ note }) => state.selectedLeadId === note.lead_id && openLeadDrawer(note.lead_id));
 
   $('#drawer-delete-btn').addEventListener('click', async () => {
     if (!state.selectedLeadId) return;
-    await api(`/api/crm/leads/${state.selectedLeadId}`, { method: 'DELETE' });
+    const id = state.selectedLeadId;
+    const { res, data } = await api(`/api/crm/leads/${id}`, { method: 'DELETE' });
+    if (!res.ok || !data?.ok) return;
+    if (state.selectedLeadId !== id) return refreshAll();
+    drawerRequest++;
+    draftRequest++;
     $('#lead-drawer').hidden = true;
     state.selectedLeadId = null;
     await refreshAll();
@@ -781,6 +816,8 @@
 
   async function generateDraft(channel) {
     if (!state.selectedLeadId) return;
+    const request = ++draftRequest;
+    const leadId = state.selectedLeadId;
     const box = $('#drawer-draft-box');
     const subjEl = $('#drawer-draft-subject');
     const bodyEl = $('#drawer-draft-body');
@@ -792,11 +829,12 @@
     bodyEl.value = t('draft_generating');
     noteEl.textContent = '';
     const lang = window.SwiftI18n?.getLang() === 'es' ? 'es' : 'en';
-    const { res, data } = await api(`/api/crm/leads/${state.selectedLeadId}/draft`, {
+    const { res, data } = await api(`/api/crm/leads/${leadId}/draft`, {
       method: 'POST',
       body: JSON.stringify({ channel, lang }),
-    });
-    if (!res.ok || !data?.ok) {
+    }).catch(() => ({}));
+    if (request !== draftRequest || state.selectedLeadId !== leadId) return;
+    if (!res?.ok || !data?.ok) {
       bodyEl.value = data?.error || t('save_failed');
       return;
     }
@@ -1059,11 +1097,17 @@
     const prev = sel.value;
     clear(sel);
     sel.appendChild(el('option', { value: '' }, t('opt_no_lead')));
+    const frequency = new Map();
+    for (const l of state.board) frequency.set(l.name, (frequency.get(l.name) || 0) + 1);
     for (const l of state.board) {
-      sel.appendChild(el('option', { value: l.id }, `${l.name} (${l.company || sourceLabel(l.source)})`));
+      const detail = frequency.get(l.name) > 1 ? [l.company, l.email || l.phone, l.id].filter(Boolean).join(' · ') : l.company || sourceLabel(l.source);
+      sel.appendChild(el('option', { value: l.id }, `${l.name} (${detail})`));
     }
     sel.value = prev;
-    if (sel.selectedIndex === -1) sel.value = '';
+    if (prev && sel.selectedIndex === -1) {
+      sel.appendChild(el('option', { value: prev }, say('Contacto no disponible', 'Contact unavailable')));
+      sel.value = prev;
+    }
   }
 
   async function loadTasks() {
@@ -1077,7 +1121,16 @@
       const cb = el('input', { type: 'checkbox' });
       cb.checked = task.status === 'done';
       cb.addEventListener('change', async () => {
-        await api(`/api/crm/tasks/${task.id}`, { method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }) });
+        cb.disabled = true;
+        const result = await api(`/api/crm/tasks/${task.id}`, {
+          method: 'PATCH', body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }),
+        }).catch(() => null);
+        if (!result?.data?.ok) {
+          cb.checked = task.status === 'done';
+          cb.disabled = false;
+          if (!row.querySelector('output')) row.appendChild(el('output', { class: 'form-error' }, t('save_failed')));
+          return;
+        }
         await refreshAll();
       });
       const text = el('div');
@@ -1103,10 +1156,180 @@
 
   // ---------- Internal CRM Copilot & Hybrid Voice ----------
 
-  $('#open-copilot-top').addEventListener('click', () => {
-    switchTab('agent');
-    $('#copilot-input')?.focus();
+  const agentPanel = $('#copilot-panel');
+  const agentInput = $('#copilot-input');
+  const chatShortcut = $('#open-copilot-top');
+  const resetDialog = $('#agent-reset');
+  let responseMode = 'swift';
+  let popoverTrigger = null;
+
+  function updateAgentHeader() {
+    const key = state.activeTab === 'agent' ? 'agent_new' : 'btn_open_copilot';
+    chatShortcut.disabled = state.activeTab === 'agent' && state.chatBusy;
+    chatShortcut.querySelector('span').dataset.i18n = key;
+    chatShortcut.querySelector('span').textContent = t(key);
+    chatShortcut.setAttribute('aria-label', t(key));
+    chatShortcut.title = t(key);
+    $$('.nav-item').forEach(btn => {
+      if (btn.dataset.tab === state.activeTab) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+  }
+
+  function resetConversation() {
+    chatTurn++;
+    stopDictation();
+    state.chatFlow = state.chatContext = null;
+    closeAgentPopover();
+    messageList.replaceChildren();
+    agentPanel.classList.remove('is-thread');
+    agentInput.value = '';
+    window.speechSynthesis?.cancel();
+    renderChatControls();
+  }
+
+  chatShortcut.addEventListener('click', () => {
+    if (state.activeTab !== 'agent') switchTab('agent');
+    else if (messageList.childElementCount || agentInput.value.trim()) {
+      resetDialog.returnValue = '';
+      resetDialog.showModal();
+      return;
+    }
+    agentInput.focus();
   });
+  resetDialog.addEventListener('close', () => {
+    if (resetDialog.returnValue === 'reset') resetConversation();
+    agentInput.focus();
+  });
+
+  function fitComposer() {
+    if (!agentInput.clientWidth) return;
+    agentInput.style.height = 'auto';
+    agentInput.style.height = agentInput.scrollHeight + 'px';
+  }
+  agentInput.addEventListener('input', fitComposer);
+  agentInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      $('#copilot-form').requestSubmit();
+    }
+  });
+  new ResizeObserver(fitComposer).observe(agentPanel);
+
+  function placeAgentPopover() {
+    if (!popoverTrigger) return;
+    const pop = document.getElementById(popoverTrigger.getAttribute('aria-controls'));
+    const rect = popoverTrigger.getBoundingClientRect();
+    const pad = 8;
+    const view = window.visualViewport;
+    const top = (view?.offsetTop || 0) + pad;
+    const bottom = top + (view?.height || window.innerHeight) - pad * 2;
+    const above = rect.top - pad - top;
+    const below = bottom - rect.bottom - pad;
+    const opensUp = above >= below;
+    const available = Math.max(above, below);
+    // On a short screen, let the popup cover the bar instead of clipping menu items.
+    const overlay = available < 155;
+    pop.style.maxHeight = (overlay ? bottom - top : available) + 'px';
+    pop.style.left = Math.max(pad, Math.min(rect.left, window.innerWidth - pop.offsetWidth - pad)) + 'px';
+    pop.style.top = (overlay ? top : opensUp ? rect.top - pad - pop.offsetHeight : rect.bottom + pad) + 'px';
+  }
+  function closeAgentPopover(restoreFocus = false) {
+    if (!popoverTrigger) return;
+    const trigger = popoverTrigger;
+    popoverTrigger = null;
+    trigger.setAttribute('aria-expanded', 'false');
+    document.getElementById(trigger.getAttribute('aria-controls')).hidden = true;
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+  for (const trigger of $$('#copilot-form [aria-controls]')) {
+    const pop = document.getElementById(trigger.getAttribute('aria-controls'));
+    trigger.addEventListener('click', () => {
+      const toggleOff = trigger === popoverTrigger;
+      closeAgentPopover();
+      if (toggleOff) return;
+      popoverTrigger = trigger;
+      trigger.setAttribute('aria-expanded', 'true');
+      pop.hidden = false;
+      placeAgentPopover();
+      (pop.querySelector('[aria-pressed="true"]') || pop.querySelector('button')).focus({ preventScroll: true });
+    });
+    pop.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAgentPopover(true);
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const buttons = Array.from(pop.querySelectorAll('button'));
+        const i = buttons.indexOf(document.activeElement);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 :
+          (i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next].focus();
+      } else if (e.key === 'Tab') closeAgentPopover(true);
+    });
+  }
+  for (const name of ['pointerdown', 'focusin']) {
+    document.addEventListener(name, e => {
+      if (popoverTrigger && !popoverTrigger.contains(e.target) && !e.target.closest('.agent-popover')) closeAgentPopover();
+    });
+  }
+  window.addEventListener('resize', placeAgentPopover);
+  // Some mobile keyboards reduce only the visual viewport.
+  function syncAgentViewport() {
+    const viewport = window.visualViewport;
+    const shell = $('#app-view');
+    if (viewport && viewport.scale === 1 && viewport.height < window.innerHeight - 75) {
+      shell.style.setProperty('--agent-height', Math.floor(viewport.height) + 'px');
+      shell.classList.add('agent-keyboard');
+    } else {
+      shell.style.removeProperty('--agent-height');
+      shell.classList.remove('agent-keyboard');
+    }
+    placeAgentPopover();
+  }
+  window.visualViewport?.addEventListener('resize', syncAgentViewport);
+  syncAgentViewport();
+
+  function selectResponseMode(mode) {
+    responseMode = mode;
+    const button = $('#agent-mode');
+    for (const opt of $$('#agent-modes button')) {
+      const chosen = opt.dataset.mode === mode;
+      opt.setAttribute('aria-pressed', String(chosen));
+      if (!chosen) continue;
+      const name = opt.querySelector('span').firstChild.textContent;
+      button.querySelector('span').textContent = name;
+      button.querySelector('use').setAttribute('href', opt.querySelector('use').getAttribute('href'));
+      button.title = t('agent_modes') + ' · ' + name;
+      button.setAttribute('aria-label', button.title);
+    }
+  }
+  $('#agent-modes').addEventListener('click', e => {
+    const opt = e.target.closest('button');
+    if (!opt) return;
+    selectResponseMode(opt.dataset.mode);
+    closeAgentPopover(true);
+    agentInput.focus();
+  });
+  $('#agent-actions').addEventListener('click', e => {
+    const action = e.target.closest('button');
+    if (!action) return;
+    closeAgentPopover(true);
+    askCopilot(t('flow_' + action.dataset.start));
+  });
+  $('#copilot-autospeak').addEventListener('change', e => {
+    if (!e.target.checked) window.speechSynthesis?.cancel();
+  });
+
+  function agentIcon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'crm-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(svg.namespaceURI, 'use');
+    use.setAttribute('href', '#ci-' + name);
+    svg.appendChild(use);
+    return svg;
+  }
 
   async function speakText(text, localOnly = false) {
     if (!text) return;
@@ -1139,23 +1362,44 @@
     }
   }
 
-  function appendCopilotMsg(role, text, suggestedTab = '', mode = '', actionNote = null) {
+  function appendCopilotMsg(role, text, suggestedTab = '', withSource = false) {
+    agentPanel.classList.add('is-thread');
     const box = $('#copilot-messages');
     const div = el('div', { class: `c-msg ${role}` });
     div.appendChild(el('div', {}, text));
-    if (actionNote) {
-      div.appendChild(el('div', { class: `action-pill${actionNote.ok ? '' : ' err'}` }, actionNote.label));
-    }
     if (role === 'assistant') {
+      div.appendChild($('.agent-emblem .agent-avatar').cloneNode(true));
+      if (withSource && TAB_TITLE_KEYS[suggestedTab]) {
+        const time = new Date().toLocaleTimeString(spanish() ? 'es-AR' : 'en-US', {
+          timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit',
+        }) + ' PT';
+        const source = el('div', { class: 'c-msg-source' });
+        source.append(agentIcon('book'), [t('agent_source'), t(TAB_TITLE_KEYS[suggestedTab]), time].join(' · '));
+        div.appendChild(source);
+      }
       const tools = el('div', { class: 'c-msg-tools' });
-      const speakBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('btn_listen'));
-      if (mode && mode !== 'gpt') div.appendChild(el('small', { class: 'muted' }, t('local_answer')));
-      speakBtn.addEventListener('click', () => speakText(text, mode !== 'gpt'));
+      const speakBtn = el('button', { type: 'button' });
+      speakBtn.append(agentIcon('sound'), t('btn_listen'));
+      speakBtn.addEventListener('click', () => speakText(text, true));
       tools.appendChild(speakBtn);
+      if (navigator.clipboard?.writeText) {
+        const copy = el('button', { type: 'button' });
+        copy.append(agentIcon('copy'), t('agent_copy'));
+        copy.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            copy.replaceChildren(agentIcon('check'), t('agent_copied'));
+          } catch {
+            copy.textContent = say('No se pudo copiar', 'Unable to copy');
+          }
+          setTimeout(() => copy.replaceChildren(agentIcon('copy'), t('agent_copy')), 1800);
+        });
+        tools.appendChild(copy);
+      }
       if (suggestedTab && TAB_TITLE_KEYS[suggestedTab]) {
         const navBtn = el(
           'button',
-          { type: 'button', class: 'btn primary small' },
+          { type: 'button', class: 'agent-jump' },
           t('btn_open_tab', { tab: t(TAB_TITLE_KEYS[suggestedTab]) })
         );
         navBtn.addEventListener('click', () => switchTab(suggestedTab));
@@ -1164,399 +1408,316 @@
       div.appendChild(tools);
     }
     box.appendChild(div);
-    box.scrollTop = box.scrollHeight;
+    // Show the start of longer replies instead of dropping the reader at the toolbar.
+    positionLatest();
   }
 
-  function detectChatFlowIntent(text) {
-    const q = text.trim().toLowerCase();
-    if (/^(agregar|nuevo|crear|sumar|add|create|new)\s+(un\s+|a\s+|new\s+)?(vendedor|seller|rep|sales\s*rep|asesor|agent)\b/i.test(q)) {
-      return 'create_rep';
-    }
-    if (/^(modificar|editar|cambiar|actualizar|edit|update|modify)\s+(al?\s+|un\s+|the\s+)?(vendedor|seller|rep|sales\s*rep|asesor)\b/i.test(q)) {
-      return 'update_rep';
-    }
-    if (/^(agregar|nuevo|crear|sumar|add|create|new)\s+(un\s+|a\s+|new\s+)?(lead|contacto|contact|cliente)\b/i.test(q)) {
-      return 'create_lead';
-    }
-    if (/^(modificar|editar|cambiar|actualizar|edit|update|modify)\s+(al?\s+|un\s+|el\s+|the\s+)?(lead|contacto|contact)\b/i.test(q)) {
-      return 'update_lead';
-    }
-    if (/^(agregar|crear|nueva|add|create|new)\s+(una\s+|a\s+|new\s+)?(tarea|task|recordatorio|reminder)$/i.test(q)) {
-      return 'create_task';
-    }
-    if (/^(agregar|crear|nueva|add|create|new)\s+(una\s+|a\s+|new\s+)?(nota|note)\b/i.test(q)) {
-      return 'add_note';
-    }
-    return null;
+  const messageList = $('#copilot-messages');
+  let followLatest = true;
+  function positionLatest() {
+    const last = messageList.lastElementChild;
+    if (!last || !messageList.clientHeight) return;
+    const delta = last.getBoundingClientRect().top - messageList.getBoundingClientRect().top;
+    messageList.scrollTop = Math.max(0, messageList.scrollTop + delta - 10);
+    followLatest = true;
   }
 
-  function isSkip(text) {
-    return /^(saltar|omitir|ninguno|ninguna|no|skip|none|-)$/i.test(text.trim());
+  messageList.addEventListener('scroll', () => {
+    const last = messageList.lastElementChild;
+    if (last && messageList.clientHeight) {
+      followLatest = last.getBoundingClientRect().top - messageList.getBoundingClientRect().top <= messageList.clientHeight;
+    }
+  });
+  new ResizeObserver(() => {
+    if (followLatest) positionLatest();
+  }).observe(messageList);
+
+  const fold = text => text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ');
+  const spanish = () => window.SwiftI18n?.getLang() === 'es';
+  const say = (es, en) => spanish() ? es : en;
+  const chatReply = (text, tab) => appendCopilotMsg('assistant', text, tab);
+  const flowSteps = {
+    create_rep: [['name', 'rep_name'], ['phone', 'rep_phone', true], ['shift', 'rep_shift'], ['email', 'rep_email', true]],
+    create_lead: [['name', 'lead_name'], ['phone', 'lead_phone', true], ['email', 'lead_email', true],
+      ['company', 'lead_company', true], ['interest', 'lead_interest', true], ['deal_value', 'lead_value', true]],
+    update_lead: [['lead', 'which_lead'], ['field', 'lead_field'], ['value', 'lead_val']],
+    update_rep: [['rep', 'which_rep'], ['field', 'rep_field'], ['value', 'rep_val']],
+    create_task: [['title', 'task_title'], ['lead', 'task_lead', true], ['due_date', 'task_due', true]],
+    add_note: [['lead', 'note_lead'], ['body', 'note_body']],
+  };
+  const flowTabs = { create_rep: 'team', update_rep: 'team', create_lead: 'leads', update_lead: 'leads', create_task: 'tasks', add_note: 'leads' };
+  const fieldNames = {
+    phone: ['teléfono', 'phone'], email: ['correo', 'email'], shift: ['turno', 'shift'], active: ['activo', 'active'],
+    name: ['nombre', 'name'], status: ['estado', 'status'], priority: ['prioridad', 'priority'],
+    deal_value: ['valor', 'value'], assigned_to: ['vendedor', 'owner', 'asignado'], company: ['empresa', 'company'],
+    interest: ['interés', 'interest'], title: ['título', 'title'], due_date: ['vencimiento', 'due date'], body: ['nota', 'note'],
+  };
+  const fieldLabel = key => fieldNames[key]?.[spanish() ? 0 : 1] || key;
+  const optionSets = {
+    shift: { morning: ['manana', 'am', 'm'], afternoon: ['tarde', 'pm', 't'] },
+    status: { new: ['nuevo', 'nueva'], contacted: ['contactado', 'contactada'], qualified: ['calificado', 'calificada'],
+      proposal: ['propuesta'], won: ['ganado', 'ganada'], lost: ['perdido', 'perdida'] },
+    priority: { hot: ['caliente'], warm: ['tibio', 'tibia'], cold: ['frio', 'fria'] },
+    active: { true: ['si', 'yes', '1', 'activo', 'active'], false: ['no', '0', 'inactivo', 'inactive'] },
+  };
+
+  function detectChatFlowIntent(q) {
+    const match = q.match(/^(?:quiero |necesito |i want to )?(agregar|nuevo|nueva|crear|sumar|add|create|new|modificar|editar|cambiar|actualizar|edit|update|modify) (?:un |una |a |al |el |la |the |new )?(vendedor|seller|rep|sales ?rep|asesor|agent|lead|contacto|contact|cliente|tarea|task|recordatorio|reminder|nota|note)$/);
+    if (!match) return '';
+    const edit = /^(modificar|editar|cambiar|actualizar|edit|update|modify)$/.test(match[1]);
+    if (/^(tarea|task|recordatorio|reminder)$/.test(match[2])) return edit ? '' : 'create_task';
+    if (/^(nota|note)$/.test(match[2])) return edit ? '' : 'add_note';
+    return (edit ? 'update_' : 'create_') + (/^(lead|contacto|contact|cliente)$/.test(match[2]) ? 'lead' : 'rep');
   }
 
-  function isCancel(text) {
-    return /^(cancelar|salir|stop|cancel|abort)$/i.test(text.trim());
+  function isChatQuery(text) {
+    return /[¿?]/.test(text) || /^(quien(?:es)?|que|como|cuand[oa]|cuant[oa]s?|donde|cual(?:es)?|por que|hay|mostra(?:me|r)?|muestra(?:me)?|busca(?:r|me)?|dame|decime|dime|quiero (?:ver|saber)|me (?:podes|decis|mostras)|podes|puedes|ver|list[ar]?|filtra[r]?|resumen|ayuda|hola|how|who|what|where|when|which|why|can you|show|find|look up|help|list|search|filter|leads|contactos|tareas|visitas|equipo|turnos|vendedores|pipeline|metricas|analiticas|tasks|contacts|sales reps|team|on shift)\b/.test(text) ||
+      /^(?:correo|telefono|estado|vendedor|valor|notas|turno|email|phone|status|notes|shift) (?:de|del|of|for) /.test(text);
   }
 
-  function normalizeShift(text) {
-    const v = text.trim().toLowerCase();
-    if (/^(mañana|manana|morning|am|m)$/.test(v)) return 'morning';
-    if (/^(tarde|afternoon|pm|t)$/.test(v)) return 'afternoon';
-    return '';
+  function formatField(key, value) {
+    if (key === 'status') return stageLabel(value);
+    if (key === 'priority') return priorityLabel(value);
+    if (key === 'shift') return t('shift_' + value);
+    if (key === 'active') return value ? say('sí', 'yes') : 'no';
+    if (key === 'deal_value') return 'USD ' + value;
+    return value || '—';
   }
 
-  function findLeadMatch(query) {
-    const q = query.trim().toLowerCase();
-    if (!q) return { match: null, ambiguous: [] };
-    const pool = state.board.length ? state.board : state.leads;
-    const exact = pool.filter(
-      (l) => l.name.toLowerCase() === q || (l.email && l.email.toLowerCase() === q) || (l.phone && l.phone.trim() === query.trim())
-    );
-    if (exact.length === 1) return { match: exact[0], ambiguous: [] };
-    if (exact.length > 1) return { match: null, ambiguous: exact.slice(0, 5).map((l) => l.name) };
-    const partial = pool.filter(
-      (l) => l.name.toLowerCase().includes(q) || (l.email && l.email.toLowerCase().includes(q)) || (l.phone && l.phone.includes(q))
-    );
-    if (partial.length === 1) return { match: partial[0], ambiguous: [] };
-    if (partial.length > 1) return { match: null, ambiguous: partial.slice(0, 5).map((l) => l.name) };
-    return { match: null, ambiguous: [] };
+  function stepOf(f) {
+    return flowSteps[f.type][f.step];
   }
 
-  function findRepMatch(query) {
-    const q = query.trim().toLowerCase();
-    if (!q) return { match: null, ambiguous: [] };
-    const exact = state.reps.filter((r) => r.name.toLowerCase() === q || (r.email && r.email.toLowerCase() === q));
-    if (exact.length === 1) return { match: exact[0], ambiguous: [] };
-    const partial = state.reps.filter((r) => r.name.toLowerCase().includes(q));
-    if (partial.length === 1) return { match: partial[0], ambiguous: [] };
-    if (partial.length > 1) return { match: null, ambiguous: partial.slice(0, 5).map((r) => r.name) };
-    return { match: null, ambiguous: [] };
+  function promptFor(f) {
+    const who = f.lead || f.rep;
+    if (f.review) {
+      const lines = [say('Revisá antes de guardar', 'Review before saving') + ' · ' + t('flow_' + f.type)];
+      if (who) lines.push([who.name, who.company, who.email || who.phone, '#' + who.id].filter(Boolean).join(' · '));
+      if (f.type === 'create_task' && !who) lines.push(say('Sin contacto vinculado', 'No linked contact'));
+      for (const [key, value] of Object.entries(f.data)) {
+        if (key !== 'lead_id') lines.push(fieldLabel(key) + ' · ' + formatField(key, value));
+      }
+      if (f.type === 'create_lead') lines.push(say('Vendedor por asignación automática', 'Automatic rep assignment'));
+      return lines.join('\n');
+    }
+    const [, prompt] = stepOf(f);
+    return t('cf_' + prompt, {
+      name: who?.name || f.data.name, field: fieldLabel(f.field), list: state.reps.map(r => r.name).join(', ') || '—',
+    });
+  }
+
+  function renderChatControls() {
+    const f = state.chatFlow;
+    const chips = $('#copilot-chips');
+    chips.scrollLeft = 0;
+    for (const btn of chips.querySelectorAll('[data-prompt]')) btn.hidden = !!f && btn.dataset.prompt !== '4';
+    chips.querySelectorAll('[data-flow]').forEach(b => b.remove());
+    const control = (key, label) => {
+      const btn = el('button', { class: 'c-chip', type: 'button', 'data-flow': key }, label);
+      btn.addEventListener('click', () => askCopilot(label));
+      chips.prepend(btn);
+    };
+    if (f) {
+      control('cancel', say('Cancelar', 'Cancel'));
+      if (f.review) control('confirm', say('Confirmar', 'Confirm'));
+      else if (stepOf(f)[2]) control('skip', say('Saltar', 'Skip'));
+    }
+    $('#copilot-input').placeholder = f ? (f.review ? say('Confirmar o cancelar', 'Confirm or cancel') :
+      t('flow_' + f.type) + ' · ' + (f.step + 1) + '/' + flowSteps[f.type].length) : t('copilot_ph');
+    const busy = state.chatBusy;
+    $('#copilot-form').setAttribute('aria-busy', String(busy));
+    $('#copilot-input').readOnly = busy;
+    for (const b of $$('#copilot-chips button, #copilot-form button, #agent-actions button')) b.disabled = busy;
+    $('#agent-add').hidden = !!f;
+    $('.tool-rule').hidden = !!f;
+    chatShortcut.disabled = busy && state.activeTab === 'agent';
+    $('#agent-status').textContent = busy ? t('agent_busy') : '';
+    fitComposer();
+  }
+
+  async function findContact(kind, query) {
+    const { res, data } = await api('/api/crm/copilot/resolve', {
+      method: 'POST', body: JSON.stringify({ kind, query }),
+    });
+    if (!res.ok || !data?.ok) throw new Error('Lookup failed');
+    if (data.ambiguous.length) chatReply(t('cf_ambiguous', { list: data.ambiguous.join('\n') }));
+    else if (!data.match) chatReply(t('cf_' + kind + '_not_found', { q: query, list: state.reps.map(r => r.name).join(', ') }));
+    return data.match;
   }
 
   function parseDueDate(text) {
-    const v = text.trim().toLowerCase();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-    if (/^(hoy|today)$/.test(v)) return new Date().toISOString().slice(0, 10);
-    if (/^(mañana|manana|tomorrow)$/.test(v)) return new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    return null;
+    let date = text;
+    if (/^(hoy|today|manana|tomorrow)$/.test(text)) {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
+      const d = new Date(today + 'T12:00:00Z');
+      if (/^(manana|tomorrow)$/.test(text)) d.setUTCDate(d.getUTCDate() + 1);
+      date = d.toISOString().slice(0, 10);
+    }
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+      new Date(date).toISOString().slice(0, 10) === date ? date : '';
   }
 
-  async function startChatFlow(type) {
-    if ((type === 'update_rep' || type === 'update_lead') && !state.reps.length) {
-      await loadTeam();
+  async function handleChatFlowInput(f, raw, q) {
+    if (f.review) {
+      if (/^(confirmar|confirm)$/.test(q)) return saveChatChange(f);
+      return chatReply(say('Usá Confirmar para guardar o Cancelar para descartar.', 'Choose Confirm to save or Cancel to discard.'));
     }
-    state.chatFlow = { type, step: 0, data: {} };
-    if (type === 'create_rep') {
-      appendCopilotMsg('assistant', t('cf_rep_name') + t('cf_hint_req'), 'team', 'action');
-    } else if (type === 'update_rep') {
-      const list = state.reps.map((r) => r.name).join(', ') || '—';
-      appendCopilotMsg('assistant', t('cf_which_rep', { list }) + t('cf_hint_req'), 'team', 'action');
-    } else if (type === 'create_lead') {
-      appendCopilotMsg('assistant', t('cf_lead_name') + t('cf_hint_req'), 'leads', 'action');
-    } else if (type === 'update_lead') {
-      appendCopilotMsg('assistant', t('cf_which_lead') + t('cf_hint_req'), 'leads', 'action');
-    } else if (type === 'create_task') {
-      appendCopilotMsg('assistant', t('cf_task_title') + t('cf_hint_req'), 'tasks', 'action');
-    } else if (type === 'add_note') {
-      appendCopilotMsg('assistant', t('cf_note_lead') + t('cf_hint_req'), 'leads', 'action');
+    const [step, , optional] = stepOf(f);
+    const field = step === 'value' ? f.field : step;
+    const skip = /^(saltar|omitir|skip|-)$/.test(q) || (optional && /^(no|ningun[oa]|none)$/.test(q));
+    const invalid = () => chatReply(say('Revisá el dato ingresado. ', 'Please check this value. ') + promptFor(f));
+    if ((skip && !optional) || /^(confirmar|confirm)$/.test(q)) return invalid();
+    if (step === 'field') {
+      const allowed = f.type === 'update_rep' ? ['phone', 'shift', 'active', 'email', 'name'] :
+        ['status', 'priority', 'deal_value', 'assigned_to', 'phone', 'email', 'company'];
+      f.field = allowed.find(key => key === q || fieldNames[key].map(fold).includes(q));
+      if (!f.field) return invalid();
+    } else if (!skip && (field === 'rep' || field === 'lead' || field === 'assigned_to')) {
+      const match = await findContact(field === 'lead' ? 'lead' : 'rep', raw);
+      if (!match) return;
+      if (field === 'assigned_to') {
+        if (!match.active) return chatReply(say('Elegí un vendedor activo.', 'Choose an active rep.'));
+        f.data.assigned_to = match.name;
+        f.ownerId = match.id;
+      } else {
+        f[field] = match;
+        if (f.type === 'create_task') f.data.lead_id = match.id;
+      }
+    } else if (!skip) {
+      let val = raw;
+      const lengths = { name: f.type.endsWith('_rep') ? 120 : 140, company: 160, interest: 160, email: 254, phone: 40, title: 240 };
+      if (raw.length > lengths[field]) return invalid();
+      if (field === 'name' && (!/\p{L}/u.test(raw) || /[@<>?¿]|^(si|no|ninguno|ok|yes|nombre)$/.test(q))) return invalid();
+      if (field === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return invalid();
+      if (field === 'phone' && (!/^\+?[\d\s().-]+$/.test(raw) || !/^\d{7,15}$/.test(raw.replace(/\D/g, '')))) return invalid();
+      if (field === 'deal_value') {
+        const amount = q.replace(/^(?:usd|\$)\s*/, '');
+        if (!/^\d+([.,]\d{1,2})?$/.test(amount)) return chatReply(t('cf_value_invalid'));
+        val = Number(amount.replace(',', '.'));
+        if (val > 10_000_000) return chatReply(t('cf_value_invalid'));
+      } else if (field === 'due_date') {
+        val = parseDueDate(q);
+        if (!val) return chatReply(t('cf_date_invalid'));
+      } else if (optionSets[field]) {
+        const code = Object.keys(optionSets[field]).find(k => k === q || optionSets[field][k].includes(q));
+        if (!code) return chatReply(t('cf_' + (field === 'shift' ? 'rep_shift' : field) + '_invalid'));
+        val = field === 'active' ? code === 'true' : code;
+      }
+      f.data[field] = val;
     }
+    f.step++;
+    f.review = !stepOf(f);
+    chatReply(promptFor(f));
   }
 
-  async function handleChatFlowInput(raw) {
-    const f = state.chatFlow;
-    if (!f) return false;
-    const val = raw.trim();
-    if (isCancel(val)) {
-      state.chatFlow = null;
-      appendCopilotMsg('assistant', t('cf_cancelled'), '', 'action');
-      return true;
-    }
-
-    const reply = (msg, tab = '', note = null) => appendCopilotMsg('assistant', msg, tab, 'action', note);
-    const fail = (err) => reply(t('cf_error', { error: err || '' }), '', { ok: false, label: t('cf_error', { error: err || '' }) });
-
-    if (f.type === 'create_rep') {
-      if (f.step === 0) {
-        f.data.name = val;
-        f.step = 1;
-        reply(t('cf_rep_phone', { name: f.data.name }) + t('cf_hint'));
-        return true;
-      }
-      if (f.step === 1) {
-        f.data.phone = isSkip(val) ? '' : val;
-        f.step = 2;
-        reply(t('cf_rep_shift', { name: f.data.name }) + t('cf_hint_req'));
-        return true;
-      }
-      if (f.step === 2) {
-        const sh = normalizeShift(val);
-        if (!sh) { reply(t('cf_rep_shift_invalid')); return true; }
-        f.data.shift = sh;
-        f.step = 3;
-        reply(t('cf_rep_email', { name: f.data.name }) + t('cf_hint'));
-        return true;
-      }
-      if (f.step === 3) {
-        f.data.email = isSkip(val) ? '' : val;
-        state.chatFlow = null;
-        const { res, data } = await api('/api/crm/team', { method: 'POST', body: JSON.stringify(f.data) });
-        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
-        await refreshAll();
-        const msg = t('cf_rep_created', { name: data.rep.name, shift: t(`shift_${data.rep.shift}`), phone: data.rep.phone || '—' });
-        reply(msg, 'team', { ok: true, label: msg });
-        return true;
-      }
-    }
-
-    if (f.type === 'update_rep') {
-      if (!state.reps.length) await loadTeam();
-      if (f.step === 0) {
-        const res = findRepMatch(val);
-        if (res.ambiguous.length) { reply(t('cf_ambiguous', { list: res.ambiguous.join(', ') })); return true; }
-        if (!res.match) { reply(t('cf_rep_not_found', { q: val, list: state.reps.map((r) => r.name).join(', ') })); return true; }
-        f.data.rep = res.match;
-        f.step = 1;
-        reply(t('cf_rep_field', { name: res.match.name }) + t('cf_hint_req'));
-        return true;
-      }
-      if (f.step === 1) {
-        const map = { phone: 'phone', telefono: 'phone', teléfono: 'phone', shift: 'shift', turno: 'shift', active: 'active', activo: 'active', email: 'email', correo: 'email', name: 'name', nombre: 'name' };
-        const field = map[val.toLowerCase()];
-        if (!field) { reply(t('cf_rep_field_invalid')); return true; }
-        f.data.field = field;
-        f.step = 2;
-        reply(t('cf_rep_val', { field: val, name: f.data.rep.name }) + t('cf_hint_req'));
-        return true;
-      }
-      if (f.step === 2) {
-        let patchVal = val;
-        if (f.data.field === 'shift') {
-          patchVal = normalizeShift(val);
-          if (!patchVal) { reply(t('cf_rep_shift_invalid')); return true; }
-        } else if (f.data.field === 'active') {
-          if (/^(si|sí|yes|true|1|activo|active)$/i.test(val)) patchVal = true;
-          else if (/^(no|false|0|inactivo|inactive)$/i.test(val)) patchVal = false;
-          else { reply(t('cf_active_invalid')); return true; }
-        }
-        state.chatFlow = null;
-        const { res, data } = await api(`/api/crm/team/${f.data.rep.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ [f.data.field]: patchVal }),
-        });
-        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
-        await refreshAll();
-        const savedVal = f.data.field === 'shift' ? t(`shift_${data.rep.shift}`) : String(data.rep[f.data.field]);
-        const msg = t('cf_rep_updated', { name: data.rep.name, field: f.data.field, val: savedVal });
-        reply(msg, 'team', { ok: true, label: msg });
-        return true;
-      }
-    }
-
-    if (f.type === 'create_lead') {
-      if (f.step === 0) { f.data.name = val; f.step = 1; reply(t('cf_lead_phone', { name: f.data.name }) + t('cf_hint')); return true; }
-      if (f.step === 1) { f.data.phone = isSkip(val) ? '' : val; f.step = 2; reply(t('cf_lead_email', { name: f.data.name }) + t('cf_hint')); return true; }
-      if (f.step === 2) { f.data.email = isSkip(val) ? '' : val; f.step = 3; reply(t('cf_lead_company', { name: f.data.name }) + t('cf_hint')); return true; }
-      if (f.step === 3) { f.data.company = isSkip(val) ? '' : val; f.step = 4; reply(t('cf_lead_interest', { name: f.data.name }) + t('cf_hint')); return true; }
-      if (f.step === 4) { f.data.interest = isSkip(val) ? 'Discovery Call' : val; f.step = 5; reply(t('cf_lead_value', { name: f.data.name }) + t('cf_hint')); return true; }
-      if (f.step === 5) {
-        if (isSkip(val)) {
-          f.data.deal_value = 0;
-        } else {
-          const num = Number(val.replace(/[^\d.]/g, ''));
-          if (!Number.isFinite(num) || !/\d/.test(val)) { reply(t('cf_value_invalid')); return true; }
-          f.data.deal_value = Math.max(0, num);
-        }
-        state.chatFlow = null;
-        const { res, data } = await api('/api/crm/leads', { method: 'POST', body: JSON.stringify(f.data) });
-        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
-        await refreshAll();
-        const msg = t('cf_lead_created', { name: data.lead.name, score: data.lead.lead_score ?? 0, rep: data.lead.assigned_to || '—' });
-        reply(msg, 'leads', { ok: true, label: msg });
-        return true;
-      }
-    }
-
-    if (f.type === 'update_lead') {
-      if (f.step === 0) {
-        const res = findLeadMatch(val);
-        if (res.ambiguous.length) { reply(t('cf_ambiguous', { list: res.ambiguous.join(', ') })); return true; }
-        if (!res.match) { reply(t('cf_lead_not_found', { q: val })); return true; }
-        f.data.lead = res.match;
-        f.step = 1;
-        reply(t('cf_lead_field', { name: res.match.name }) + t('cf_hint_req'));
-        return true;
-      }
-      if (f.step === 1) {
-        const map = {
-          status: 'status', estado: 'status',
-          priority: 'priority', prioridad: 'priority',
-          deal_value: 'deal_value', valor: 'deal_value', value: 'deal_value',
-          assigned_to: 'assigned_to', asignado: 'assigned_to', vendedor: 'assigned_to',
-          phone: 'phone', telefono: 'phone', teléfono: 'phone',
-          email: 'email', correo: 'email',
-          company: 'company', empresa: 'company',
-        };
-        const field = map[val.toLowerCase()];
-        if (!field) { reply(t('cf_lead_field_invalid')); return true; }
-        f.data.field = field;
-        f.step = 2;
-        reply(t('cf_lead_val', { field: val, name: f.data.lead.name }) + t('cf_hint_req'));
-        return true;
-      }
-      if (f.step === 2) {
-        let patchVal = val;
-        if (f.data.field === 'status') {
-          const sm = { new: 'new', nuevo: 'new', nueva: 'new', contacted: 'contacted', contactado: 'contacted', contactada: 'contacted', qualified: 'qualified', calificado: 'qualified', calificada: 'qualified', proposal: 'proposal', propuesta: 'proposal', won: 'won', ganado: 'won', ganada: 'won', lost: 'lost', perdido: 'lost', perdida: 'lost' };
-          patchVal = sm[val.toLowerCase()] || '';
-          if (!patchVal) { reply(t('cf_status_invalid')); return true; }
-        } else if (f.data.field === 'priority') {
-          const pm = { hot: 'hot', caliente: 'hot', warm: 'warm', tibio: 'warm', tibia: 'warm', cold: 'cold', frio: 'cold', frío: 'cold', fria: 'cold', fría: 'cold' };
-          patchVal = pm[val.toLowerCase()] || '';
-          if (!patchVal) { reply(t('cf_priority_invalid')); return true; }
-        } else if (f.data.field === 'deal_value') {
-          const num = Number(val.replace(/[^\d.]/g, ''));
-          if (!Number.isFinite(num) || !/\d/.test(val)) { reply(t('cf_value_invalid')); return true; }
-          patchVal = Math.max(0, num);
-        } else if (f.data.field === 'assigned_to') {
-          if (!state.reps.length) await loadTeam();
-          const rm = findRepMatch(val);
-          if (rm.ambiguous.length) { reply(t('cf_ambiguous', { list: rm.ambiguous.join(', ') })); return true; }
-          if (!rm.match) { reply(t('cf_rep_not_found', { q: val, list: state.reps.map((r) => r.name).join(', ') })); return true; }
-          patchVal = rm.match.name;
-        }
-        state.chatFlow = null;
-        const { res, data } = await api(`/api/crm/leads/${f.data.lead.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ [f.data.field]: patchVal }),
-        });
-        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
-        await refreshAll();
-        const savedVal = f.data.field === 'status' ? stageLabel(data.lead.status) : f.data.field === 'priority' ? priorityLabel(data.lead.priority) : String(data.lead[f.data.field]);
-        const msg = t('cf_lead_updated', { name: data.lead.name, field: f.data.field, val: savedVal });
-        reply(msg, 'leads', { ok: true, label: msg });
-        return true;
-      }
-    }
-
-    if (f.type === 'create_task') {
-      if (f.step === 0) { f.data.title = val; f.step = 1; reply(t('cf_task_lead') + t('cf_hint')); return true; }
-      if (f.step === 1) {
-        if (!isSkip(val)) {
-          const lm = findLeadMatch(val);
-          if (lm.ambiguous.length) { reply(t('cf_ambiguous', { list: lm.ambiguous.join(', ') })); return true; }
-          if (!lm.match) { reply(t('cf_lead_not_found', { q: val }) + t('cf_hint')); return true; }
-          f.data.lead_id = lm.match.id;
-        }
-        f.step = 2;
-        reply(t('cf_task_due') + t('cf_hint'));
-        return true;
-      }
-      if (f.step === 2) {
-        if (isSkip(val)) {
-          f.data.due_date = '';
-        } else {
-          const parsedDate = parseDueDate(val);
-          if (!parsedDate) { reply(t('cf_date_invalid')); return true; }
-          f.data.due_date = parsedDate;
-        }
-        state.chatFlow = null;
-        const { res, data } = await api('/api/crm/tasks', { method: 'POST', body: JSON.stringify(f.data) });
-        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
-        await refreshAll();
-        const msg = t('cf_task_created', { title: data.task.title });
-        reply(msg, 'tasks', { ok: true, label: msg });
-        return true;
-      }
-    }
-
-    if (f.type === 'add_note') {
-      if (f.step === 0) {
-        const lm = findLeadMatch(val);
-        if (lm.ambiguous.length) { reply(t('cf_ambiguous', { list: lm.ambiguous.join(', ') })); return true; }
-        if (!lm.match) { reply(t('cf_lead_not_found', { q: val })); return true; }
-        f.data.lead = lm.match;
-        f.step = 1;
-        reply(t('cf_note_body', { name: lm.match.name }) + t('cf_hint_req'));
-        return true;
-      }
-      if (f.step === 1) {
-        state.chatFlow = null;
-        const { res, data } = await api(`/api/crm/leads/${f.data.lead.id}/notes`, {
-          method: 'POST',
-          body: JSON.stringify({ body: val }),
-        });
-        if (!res.ok || !data?.ok) { fail(data?.error); return true; }
-        await refreshAll();
-        const msg = t('cf_note_added', { name: f.data.lead.name });
-        reply(msg, 'leads', { ok: true, label: msg });
-        return true;
-      }
-    }
-
+  async function saveChatChange(f) {
+    // The change comes from a known form, never a URL, method or SQL from a chat response.
+    const routes = {
+      create_rep: ['team', 'rep'], update_rep: ['team/' + f.rep?.id, 'rep'],
+      create_lead: ['leads', 'lead'], update_lead: ['leads/' + f.lead?.id, 'lead'],
+      create_task: ['tasks', 'task'], add_note: ['leads/' + f.lead?.id + '/notes', 'note'],
+    };
+    const [path, key] = routes[f.type];
+    const edit = f.type.startsWith('update_');
     state.chatFlow = null;
-    return false;
+    let result;
+    try {
+      result = await api('/api/crm/' + path, {
+        method: edit ? 'PATCH' : 'POST',
+        body: JSON.stringify({ ...f.data, owner_id: f.ownerId }),
+      });
+    } catch {
+      return chatReply(say('No pude verificar el guardado. Revisá la ficha antes de repetirlo.', 'Save unverified. Check the record before retrying.'), flowTabs[f.type]);
+    }
+    if (!state.authenticated) return;
+    const { res, data } = result;
+    const saved = data?.[key];
+    if (!res.ok || !data?.ok) return chatReply(t('cf_error', { error: data?.error || t('save_failed') }));
+    if (!saved?.id || (edit && saved.id !== f[key]?.id) || (f.lead && !edit && saved.lead_id !== f.lead.id) ||
+        Object.entries(f.data).some(([k, v]) => String(saved[k] ?? '') !== String(v))) {
+      return chatReply(say('La respuesta no coincide con el cambio. Revisá la ficha.', 'The response did not match the change. Check the record.'), flowTabs[f.type]);
+    }
+    const field = Object.keys(f.data)[0];
+    const msg = edit ? t('cf_' + key + '_updated', { name: saved.name, field: fieldLabel(field), val: formatField(field, saved[field]) }) :
+      key === 'rep' ? t('cf_rep_created', { name: saved.name, shift: t('shift_' + saved.shift), phone: saved.phone || '—' }) :
+      key === 'lead' ? t('cf_lead_created', { name: saved.name, score: saved.lead_score, rep: saved.assigned_to || '—' }) :
+      key === 'task' ? t('cf_task_created', { title: saved.title }) + (f.lead ? ' · ' + f.lead.name : '') :
+      t('cf_note_added', { name: f.lead.name });
+    if (key === 'lead' || key === 'rep') state.chatContext = { id: saved.id, kind: key };
+    chatReply(msg, flowTabs[f.type]);
+    try { await refreshAll(); } catch { chatReply(t('refresh_failed')); }
   }
 
+  let chatTurn = 0;
   async function askCopilot(question) {
     const clean = question.trim();
-    if (!clean) return;
+    if (!clean || state.chatBusy || !state.authenticated) return;
+    const q = fold(clean).replace(/[.!]+$/, '');
+    closeAgentPopover();
+    const input = agentInput;
+    const f = state.chatFlow;
+    const intent = detectChatFlowIntent(q);
+    const direct = /^(asigna[r]?|reasigna[r]?|assign|reassign|mover|move|mueve|pasa[r]?|cambia[r]?|marca[r]?|set|update|editar?|agrega[r]?|crea[r]?|add|create|nueva|nuevo|new) /.test(q);
+    const session = state.csrfToken;
+    chatTurn++;
+    stopDictation();
+    state.chatBusy = true;
+    renderChatControls();
+    input.value = '';
+    fitComposer();
     appendCopilotMsg('user', clean);
-    $('#copilot-input').value = '';
-    if (state.chatFlow) {
-      await handleChatFlowInput(clean);
-      return;
-    }
-    const intent = detectChatFlowIntent(clean);
-    if (intent) {
-      await startChatFlow(intent);
-      return;
-    }
-    const { res, data } = await api('/api/crm/copilot/chat', {
-      method: 'POST',
-      body: JSON.stringify({ question: clean, history: state.copilotHistory }),
-    });
-    if (res.ok && data?.ok) {
-      if (data.mode === 'gpt') {
-        state.copilotHistory.push({ role: 'user', content: clean }, { role: 'assistant', content: data.reply });
-        state.copilotHistory = state.copilotHistory.slice(-10);
+    window.speechSynthesis?.cancel();
+    try {
+      if (/^(cancelar|salir|stop|cancel|abort)$/.test(q)) {
+        state.chatFlow = null;
+        state.chatContext = null;
+        return chatReply(t('cf_cancelled'));
       }
-      let actionNote = null;
-      if (data.executedAction) {
-        if (data.executedAction.ok && data.executedAction.type === 'create_task') {
-          actionNote = { ok: true, label: t('act_task_created', { title: data.executedAction.title }) };
-          await refreshAll();
-        } else if (data.executedAction.ok && data.executedAction.type === 'update_lead_status') {
-          actionNote = {
-            ok: true,
-            label: t('act_status_updated', { name: data.executedAction.name, status: stageLabel(data.executedAction.status) }),
-          };
-          await refreshAll();
-        } else if (!data.executedAction.ok) {
-          actionNote = { ok: false, label: t('act_failed', { error: data.executedAction.error || '' }) };
+      if (intent) {
+        if (f?.type === intent) return chatReply(promptFor(f));
+        if (f) chatReply(t('cf_cancelled'));
+        state.chatContext = null;
+        state.chatFlow = { type: intent, data: {}, step: 0 };
+        return chatReply(promptFor(state.chatFlow), flowTabs[intent]);
+      }
+      const selecting = state.chatContext?.choices?.some(c => [c.id, c.name, c.email].some(s => s && fold(s) === q));
+      if (f && !direct && !selecting && !isChatQuery(q)) {
+        if (f.review && /^(confirmar|confirm)$/.test(q) && state.activeTab !== 'agent') return;
+        state.chatContext = null;
+        return await handleChatFlowInput(f, clean, q);
+      }
+      const context = state.chatContext;
+      state.chatContext = null;
+      const { res, data } = await api('/api/crm/copilot/chat', {
+        method: 'POST', body: JSON.stringify({ question: clean, context, lang: window.SwiftI18n.getLang(), responseMode }),
+      });
+      if (session !== state.csrfToken) return;
+      if (!res.ok || !data?.ok) return chatReply(t('copilot_err'));
+      if (data.proposal) {
+        if (f) chatReply(t('cf_cancelled'));
+        const draft = { ...data.proposal, review: true };
+        if (draft.type === 'create_task' && !draft.lead) {
+          draft.review = false;
+          draft.step = 1;
         }
-      } else if (data.action?.type === 'filter_leads') {
-        $('#filter-status').value = data.action.status || '';
-        $('#filter-priority').value = data.action.priority || '';
-        $('#filter-source').value = data.action.source || '';
-        $('#filter-search').value = data.action.search || '';
+        state.chatFlow = draft;
+        return chatReply(promptFor(draft));
+      }
+      if (data.action?.type === 'filter_leads') {
+        for (const key of ['status', 'priority', 'source', 'search']) $('#filter-' + key).value = data.action[key] || '';
         await loadLeads(1);
-        actionNote = { ok: true, label: t('act_filtered') };
       }
-      appendCopilotMsg('assistant', data.reply, data.suggestedTab || '', data.mode, actionNote);
-      if (Array.isArray(data.suggestedPrompts) && data.suggestedPrompts.length) {
-        const chips = $('#copilot-chips');
-        clear(chips);
-        for (const p of data.suggestedPrompts) {
-          const b = el('button', { type: 'button', class: 'c-chip' }, p);
-          b.addEventListener('click', () => askCopilot(p));
-          chips.appendChild(b);
-        }
-      }
-      if ($('#copilot-autospeak').checked) {
-        speakText(data.reply, data.mode !== 'gpt');
-      }
-    } else {
-      appendCopilotMsg('assistant', data?.error || t('copilot_err'));
+      state.chatContext = data.context || null;
+      // An interruption is never the next field or a confirmation.
+      const reminder = f ? '\n\n' + (f.review ? promptFor(f) : say('Pendiente · ', 'Pending · ') + promptFor(f)) : '';
+      appendCopilotMsg('assistant', data.reply + reminder, data.suggestedTab, responseMode === 'scholar' && data.mode !== 'guide');
+      if ($('#copilot-autospeak').checked) speakText(data.reply, true);
+    } catch {
+      chatReply(t('copilot_err'));
+    } finally {
+      state.chatBusy = false;
+      renderChatControls();
+      if (session === state.csrfToken && state.activeTab === 'agent' && window.matchMedia('(pointer:fine)').matches) input.focus({ preventScroll: true });
     }
   }
 
@@ -1566,61 +1727,99 @@
   });
 
   $$('#copilot-chips .c-chip').forEach((btn) => {
-    btn.addEventListener('click', () => askCopilot(btn.textContent || ''));
+    btn.addEventListener('click', () => askCopilot(t('copilot_chip_' + btn.dataset.prompt)));
   });
 
   // Hybrid Voice Input
   const micBtn = $('#copilot-mic-btn');
+  let recognition = null;
+  let micPending = false;
+
+  function showRecording(active) {
+    micBtn.classList.toggle('recording', active);
+    micBtn.setAttribute('aria-pressed', String(active));
+    micBtn.dataset.i18nLabel = active ? 'btn_stop' : 'btn_mic';
+    micBtn.title = t(micBtn.dataset.i18nLabel);
+    micBtn.setAttribute('aria-label', micBtn.title);
+    $('#agent-status').textContent = active ? t('btn_listening') : '';
+  }
+  function stopDictation() {
+    if (state.mediaRecorder?.state === 'recording') state.mediaRecorder.stop();
+    if (recognition) {
+      recognition.abort();
+      recognition = null;
+    }
+    showRecording(false);
+  }
   micBtn.addEventListener('click', async () => {
-    if (state.recording && state.mediaRecorder) {
-      state.mediaRecorder.stop();
+    if (micPending) return;
+    if (state.recording || recognition) {
+      if (recognition) recognition.stop();
+      else stopDictation();
       return;
     }
-
-    if (state.voiceMode === 'hybrid_openai' && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        state.audioChunks = [];
-        const mr = new MediaRecorder(stream);
-        state.mediaRecorder = mr;
-        state.recording = true;
-        micBtn.classList.add('recording');
-        micBtn.textContent = t('btn_stop');
-
-        mr.ondataavailable = (ev) => {
-          if (ev.data.size > 0) state.audioChunks.push(ev.data);
-        };
-        mr.onstop = async () => {
-          state.recording = false;
-          micBtn.classList.remove('recording');
-          micBtn.textContent = t('btn_mic');
-          stream.getTracks().forEach((tck) => tck.stop());
-          const blob = new Blob(state.audioChunks, { type: mr.mimeType || 'audio/webm' });
+    window.speechSynthesis?.cancel();
+    const turn = chatTurn;
+    if (state.voiceMode !== 'hybrid_openai' || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      return startBrowserSpeechRecognition();
+    }
+    micPending = true;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (turn !== chatTurn) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      const chunks = [];
+      const recorder = new MediaRecorder(stream);
+      state.mediaRecorder = recorder;
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop());
+        state.recording = false;
+        state.mediaRecorder = null;
+        if (turn !== chatTurn) return;
+        showRecording(false);
+        micPending = true;
+        $('#agent-status').textContent = t('agent_busy');
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
           const res = await fetch('/api/crm/copilot/transcribe', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-              'Content-Type': blob.type || 'audio/webm',
-              'X-CSRF-Token': state.csrfToken,
-            },
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': blob.type, 'X-CSRF-Token': state.csrfToken },
             body: blob,
           });
-          const data = await res.json().catch(() => ({}));
-          if (data.ok && data.text) {
-            askCopilot(data.text);
-          } else {
-            startBrowserSpeechRecognition();
-          }
-        };
-        mr.start();
-        return;
-      } catch {
-        // Fallback to browser recognition
-      }
+          const data = await res.json();
+          if (turn !== chatTurn) return;
+          if (!data?.ok || !data.text) throw new Error('No transcript');
+          submitTranscript(data.text);
+        } catch {
+          if (turn === chatTurn) chatReply(t('agent_voice_error'));
+        } finally {
+          micPending = false;
+          if (turn === chatTurn) showRecording(false);
+        }
+      };
+      recorder.start();
+      state.recording = true;
+      showRecording(true);
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      if (turn === chatTurn) startBrowserSpeechRecognition();
+    } finally {
+      micPending = false;
     }
-
-    startBrowserSpeechRecognition();
   });
+
+  function submitTranscript(text) {
+    if (state.activeTab !== 'agent') return;
+    if (state.chatFlow?.review && /^(confirmar|confirm)[.!]?$/i.test(text.trim())) {
+      chatReply(say('Usá el botón Confirmar para guardar.', 'Use the Confirm button to save.'));
+      return;
+    }
+    askCopilot(text);
+  }
 
   function startBrowserSpeechRecognition() {
     const SpeechRec = Reflect.get(window, 'SpeechRecognition') || Reflect.get(window, 'webkitSpeechRecognition');
@@ -1631,23 +1830,33 @@
     const rec = new SpeechRec();
     rec.lang = window.SwiftI18n?.getLang() === 'es' ? 'es-MX' : 'en-US';
     rec.interimResults = false;
-    micBtn.classList.add('recording');
-    micBtn.textContent = t('btn_listening');
+    recognition = rec;
+    showRecording(true);
+    const started = chatTurn;
     rec.onresult = (ev) => {
+      if (started !== chatTurn || !state.authenticated) return;
       const transcript = ev.results?.[0]?.[0]?.transcript || '';
-      if (transcript) askCopilot(transcript);
+      if (transcript) submitTranscript(transcript);
     };
-    rec.onerror = () => {};
+    rec.onerror = () => {
+      if (recognition === rec && started === chatTurn) chatReply(t('agent_voice_error'));
+    };
     rec.onend = () => {
-      micBtn.classList.remove('recording');
-      micBtn.textContent = t('btn_mic');
+      if (recognition !== rec) return;
+      recognition = null;
+      showRecording(false);
     };
-    rec.start();
+    try { rec.start(); } catch {
+      rec.onend();
+      chatReply(t('agent_voice_error'));
+    }
   }
 
+  let teamRequest = 0;
   async function loadTeam() {
+    const request = ++teamRequest;
     const { data } = await api('/api/crm/team');
-    if (!data?.ok) return;
+    if (request !== teamRequest || !data?.ok) return;
     state.reps = data.reps || [];
     const clock = $('#team-clock-label');
     if (clock) {
@@ -1695,30 +1904,25 @@
       toggleLabel.append(toggleCb, el('span', {}, t('rep_active')));
 
       const saveBtn = el('button', { type: 'button', class: 'btn primary small' }, t('btn_save_rep'));
-      saveBtn.addEventListener('click', async () => {
-        saveBtn.disabled = true;
-        const { res } = await api(`/api/crm/team/${rep.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            phone: phoneInput.value.trim(),
-            shift: shiftSelect.value,
-            active: toggleCb.checked,
-          }),
-        });
-        saveBtn.disabled = false;
-        if (res.ok) {
+      const message = el('output', { class: 'form-error', 'aria-live': 'polite' });
+      const saveRep = async (patch) => {
+        saveBtn.disabled = toggleCb.disabled = true;
+        message.textContent = '';
+        try {
+          const { res, data } = await api(`/api/crm/team/${rep.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+          if (!res.ok || !data?.ok || data.rep?.id !== rep.id) throw new Error(data?.error || t('save_failed'));
           saveBtn.textContent = t('btn_saved');
-          setTimeout(() => loadTeam(), 600);
+          await loadTeam();
+        } catch (err) {
+          toggleCb.checked = rep.active;
+          message.textContent = err.message || t('save_failed');
+        } finally {
+          saveBtn.disabled = toggleCb.disabled = false;
         }
-      });
-      toggleCb.addEventListener('change', async () => {
-        await api(`/api/crm/team/${rep.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ active: toggleCb.checked }),
-        });
-        await loadTeam();
-      });
-      actionsRow.append(toggleLabel, saveBtn);
+      };
+      saveBtn.addEventListener('click', () => saveRep({ phone: phoneInput.value.trim(), shift: shiftSelect.value, active: toggleCb.checked }));
+      toggleCb.addEventListener('change', () => saveRep({ active: toggleCb.checked }));
+      actionsRow.append(toggleLabel, saveBtn, message);
 
       const lastCall = rep.last_click_at ? el('small', { class: 'muted' }, `${t('th_timestamp')}: ${fmtCaTime(rep.last_click_at)}`) : el('small', { class: 'muted' }, t('call_clicks_zero'));
       card.append(head, stats, editRow, actionsRow, lastCall);

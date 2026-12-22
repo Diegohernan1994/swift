@@ -9,7 +9,9 @@
  *  - POST /api/crm/webhook/analytics/*  (HMAC-SHA256 + timestamp + event-id anti-replay)
  */
 
-import { askCrmCopilot, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import { askCrmCopilot, resolveContact } from '../_crm_answers.js';
+import { validateFields } from '../_crm_identity.js';
+import { draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
 import {
   addLeadNote,
   countLeads,
@@ -37,6 +39,10 @@ import {
   listWebhookEvents,
   recordCallClick,
   recordVisit,
+  resolveOwner,
+  VALID_LEAD_STATUSES,
+  VALID_PRIORITIES,
+  VALID_TASK_STATUSES,
   registerWebhookEventAtomic,
   rotateWebhookSecret,
   updateLead,
@@ -68,6 +74,21 @@ const CSV_FIELDS = [
 function csvEscape(val) {
   const s = String(val ?? '');
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+async function leadError(db, tid, data, leadId) {
+  const error = validateFields(data);
+  if (error) return error;
+  if ('status' in data && !VALID_LEAD_STATUSES.includes(data.status)) return 'Invalid stage.';
+  if ('priority' in data && !VALID_PRIORITIES.includes(data.priority)) return 'Invalid priority.';
+  if (data.assigned_to) {
+    const owner = await resolveOwner(db, tid, data.assigned_to, data.owner_id);
+    if (owner) data.assigned_to = owner.name;
+    else if (!leadId || data.owner_id || (await getLead(db, tid, leadId))?.assigned_to !== data.assigned_to) {
+      return 'Choose one active sales rep.';
+    }
+  }
+  return '';
 }
 
 function leadFilters(url) {
@@ -376,6 +397,8 @@ export async function onRequest(context) {
     if (!String(parsed.data.name || '').trim()) {
       return jsonResponse(request, 400, { ok: false, error: 'Lead name is required.' });
     }
+    const error = await leadError(db, tid, parsed.data);
+    if (error) return jsonResponse(request, 400, { ok: false, error });
     const lead = await createLead(db, tid, { source: 'manual', ...parsed.data });
     return jsonResponse(request, 201, { ok: true, lead });
   }
@@ -395,6 +418,8 @@ export async function onRequest(context) {
     if (method === 'PATCH') {
       const parsed = await readJson(request);
       if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+      const error = await leadError(db, tid, parsed.data, leadId);
+      if (error) return jsonResponse(request, 400, { ok: false, error });
       const updated = await updateLead(db, tid, leadId, parsed.data);
       return updated
         ? jsonResponse(request, 200, { ok: true, lead: updated })
@@ -467,7 +492,12 @@ export async function onRequest(context) {
   if (method === 'PATCH' && segments[0] === 'team' && segments[1]) {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
-    const updated = await updateSalesRep(db, tid, segments[1], parsed.data);
+    let updated;
+    try {
+      updated = await updateSalesRep(db, tid, segments[1], parsed.data);
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid sales rep.' });
+    }
     return updated
       ? jsonResponse(request, 200, { ok: true, rep: updated })
       : jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
@@ -490,7 +520,8 @@ export async function onRequest(context) {
   if (method === 'PATCH' && segments[0] === 'tasks' && segments[1]) {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
-    const ok = await updateTask(db, tid, segments[1], parsed.data.status || 'open');
+    if (!VALID_TASK_STATUSES.includes(parsed.data.status)) return jsonResponse(request, 400, { ok: false, error: 'Invalid task status.' });
+    const ok = await updateTask(db, tid, segments[1], parsed.data.status);
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
   }
 
@@ -570,43 +601,20 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const q = String(parsed.data.question || '').trim();
     if (!q) return jsonResponse(request, 400, { ok: false, error: 'Question is required.' });
-    const result = await askCrmCopilot(db, env, tid, q, parsed.data.history || []);
-    let executedAction = null;
-    if (result.action?.type === 'create_task') {
-      try {
-        let leadId = '';
-        if (result.action.lead_name) {
-          const matches = await listLeads(db, tid, { identity: result.action.lead_name, limit: 2 });
-          if (matches.length === 1) leadId = matches[0].id;
-        }
-        const task = await createTask(db, tid, {
-          title: result.action.title,
-          lead_id: leadId,
-          due_date: result.action.due_date || '',
-          assignee: session.full_name || session.username,
-        });
-        executedAction = { ok: true, type: 'create_task', task_id: task.id, title: task.title };
-      } catch (err) {
-        executedAction = { ok: false, type: 'create_task', error: err?.message || 'Task creation failed.' };
-      }
-    } else if (result.action?.type === 'update_lead_status') {
-      try {
-        const matches = await listLeads(db, tid, { identity: result.action.lead_name, limit: 5 });
-        if (matches.length === 1) {
-          const updated = await updateLead(db, tid, matches[0].id, { status: result.action.status });
-          executedAction = updated
-            ? { ok: true, type: 'update_lead_status', lead_id: updated.id, name: updated.name, status: updated.status }
-            : { ok: false, type: 'update_lead_status', error: 'Lead not found.' };
-        } else if (matches.length === 0) {
-          executedAction = { ok: false, type: 'update_lead_status', error: `No lead found matching "${result.action.lead_name}".` };
-        } else {
-          executedAction = { ok: false, type: 'update_lead_status', error: `Multiple leads match "${result.action.lead_name}". Please specify the full name or email.` };
-        }
-      } catch (err) {
-        executedAction = { ok: false, type: 'update_lead_status', error: err?.message || 'Stage update failed.' };
-      }
+    if (q.length > 800) return jsonResponse(request, 400, { ok: false, error: 'Question too long.' });
+    const result = await askCrmCopilot(db, tid, q, parsed.data);
+    return jsonResponse(request, 200, { ok: true, ...result });
+  }
+
+  if (method === 'POST' && route === 'copilot/resolve') {
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const { kind, query } = parsed.data;
+    if (!['lead', 'rep'].includes(kind) || typeof query !== 'string' || !query.trim() || query.length > 254) {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid contact lookup.' });
     }
-    return jsonResponse(request, 200, { ok: true, ...result, executedAction });
+    const result = await resolveContact(db, tid, kind, query);
+    return jsonResponse(request, 200, { ok: true, ...result });
   }
 
   if (method === 'POST' && route === 'copilot/transcribe') {
