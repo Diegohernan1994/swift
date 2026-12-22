@@ -128,7 +128,7 @@
         </span>
         <div>
           <strong>Swifty</strong>
-          <span id="swifty-status-text">Speed-to-Lead Mascot</span>
+          <span id="swifty-status-text">Swift Ad Solutions</span>
         </div>
       </div>
 
@@ -460,7 +460,7 @@
 
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let spanish = false;
-  let statusLabel = 'Speed-to-Lead Mascot';
+  let statusLabel = 'Swift Ad Solutions';
   const copy = (en: string, es: string) => spanish ? es : en;
 
   function setHandoffLanguage() {
@@ -1062,11 +1062,11 @@
     if (runToken !== token) return;
     if (responseMode) {
       spanish = /[áéíóúñ¿¡]|\b(servicios|tenemos|nuestros|para|querés|negocio|gracias)\b/i.test(fullReply);
-      const modeLabel = responseMode === 'gpt' ? 'GPT'
+      const modeLabel = responseMode === 'gpt' ? 'Swift Ad Solutions'
         : responseMode === 'demo' ? 'Demo'
         : responseMode === 'fallback' ? copy('Local reply', 'Respuesta local')
-        : copy('Swift guide', 'Guía de Swift');
-      statusLabel = 'Swifty · ' + modeLabel;
+        : 'Swift Ad Solutions';
+      statusLabel = modeLabel;
       meta.textContent += ' · ' + modeLabel;
       history.push({ role: 'assistant', content: fullReply });
       history.splice(0, Math.max(0, history.length - 10));
