@@ -215,10 +215,30 @@
       <button type="button" class="askb__chip">Put a 24/7 AI mascot on my site</button>
     </div>
 
-    <!-- Always-visible Quick Form Bar -->
-    <button type="button" class="handoff-open" id="handoff-open-btn" aria-controls="swift-ai-handoff" aria-expanded="false">
-      Schedule a Discovery Call
-    </button>
+    <!-- Always-visible Quick Action Strip -->
+    <div class="chat-quick-tabs">
+      <button type="button" class="handoff-open" id="handoff-open-btn" aria-controls="swift-ai-handoff" aria-expanded="false">
+        Schedule a Discovery Call
+      </button>
+      <button type="button" class="why-ai-tab" id="why-ai-btn" aria-controls="swift-why-ai" aria-expanded="false">
+        Why chat with AI?
+      </button>
+    </div>
+
+    <!-- Collapsible "Why AI" Explainer Card -->
+    <section class="askb__why-ai" id="swift-why-ai" aria-label="Why chatting with AI works" hidden>
+      <div class="handoff-head">
+        <span id="why-ai-title">Why chatting with AI is a great option here</span>
+        <button type="button" class="handoff-hide" id="why-ai-hide-btn" aria-label="Hide panel">×</button>
+      </div>
+      <ul class="why-ai-list" id="why-ai-list">
+        <li><strong>Instant answers 24/7:</strong> No waiting for business hours—get clarity on services, Yelp, Google PPC, and AI systems in seconds.</li>
+        <li><strong>Zero guesswork:</strong> Swifty stays strictly inside Swift’s official info so every answer is accurate and on-topic.</li>
+        <li><strong>Skip repeating yourself:</strong> When you book a call, our team receives a clean summary so the call starts straight on strategy.</li>
+        <li><strong>Live proof:</strong> This is the exact Speed-to-Lead experience Swift can install on your own website.</li>
+      </ul>
+      <button type="button" class="why-ai-cta" id="why-ai-cta-btn">Open Discovery Call Form</button>
+    </section>
     <!-- Inline Discovery Call Handoff (triggered by Swifty when ready) -->
     <form class="askb__handoff" id="swift-ai-handoff" hidden>
       <div class="handoff-head">
@@ -430,6 +450,12 @@
   const handoffOpenBtn = document.querySelector<HTMLButtonElement>('#handoff-open-btn');
   const handoffHideBtn = document.querySelector<HTMLButtonElement>('#handoff-hide-btn');
   const handoffStatus = handoffForm?.querySelector<HTMLOutputElement>('.handoff-status');
+  const whyAiBtn = document.querySelector<HTMLButtonElement>('#why-ai-btn');
+  const whyAiPanel = document.querySelector<HTMLElement>('#swift-why-ai');
+  const whyAiHideBtn = document.querySelector<HTMLButtonElement>('#why-ai-hide-btn');
+  const whyAiTitle = document.querySelector<HTMLElement>('#why-ai-title');
+  const whyAiList = document.querySelector<HTMLUListElement>('#why-ai-list');
+  const whyAiCtaBtn = document.querySelector<HTMLButtonElement>('#why-ai-cta-btn');
   const eyesGroup = document.querySelector<SVGGElement>('[data-eyes]');
 
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
@@ -454,6 +480,38 @@
     }
     const submit = handoffForm.querySelector<HTMLButtonElement>('.handoff-submit')!;
     if (!submit.disabled) submit.textContent = copy('Send to Swift Team', 'Enviar al equipo');
+    if (whyAiBtn) whyAiBtn.textContent = copy('Why chat with AI?', '¿Por qué chatear con IA?');
+    if (whyAiTitle) {
+      whyAiTitle.textContent = copy(
+        'Why chatting with AI is a great option here',
+        'Por qué chatear con IA es una excelente opción'
+      );
+    }
+    if (whyAiHideBtn) whyAiHideBtn.setAttribute('aria-label', copy('Hide panel', 'Ocultar panel'));
+    if (whyAiCtaBtn) whyAiCtaBtn.textContent = copy('Open Discovery Call Form', 'Abrir formulario de llamada');
+    if (whyAiList) {
+      const items = spanish
+        ? [
+            ['Respuesta inmediata 24/7:', ' Sin esperar horario comercial—conocé nuestros servicios, Yelp, Google PPC y sistemas IA en segundos.'],
+            ['Sin inventos:', ' Swifty responde únicamente con información oficial de Swift, precisa y directa al tema.'],
+            ['Sin repetir tu historia:', ' Al agendar la llamada, nuestro equipo recibe un resumen claro para ir directo a la estrategia.'],
+            ['Demo real en vivo:', ' Esta es exactamente la experiencia Speed-to-Lead que Swift puede instalar en tu sitio web.'],
+          ]
+        : [
+            ['Instant answers 24/7:', ' No waiting for business hours—get clarity on services, Yelp, Google PPC, and AI systems in seconds.'],
+            ['Zero guesswork:', ' Swifty stays strictly inside Swift’s official info so every answer is accurate and on-topic.'],
+            ['Skip repeating yourself:', ' When you book a call, our team receives a clean summary so the call starts straight on strategy.'],
+            ['Live proof:', ' This is the exact Speed-to-Lead experience Swift can install on your own website.'],
+          ];
+      while (whyAiList.firstChild) whyAiList.removeChild(whyAiList.firstChild);
+      for (const [lead, rest] of items) {
+        const li = document.createElement('li');
+        const strong = document.createElement('strong');
+        strong.textContent = lead;
+        li.append(strong, document.createTextNode(rest));
+        whyAiList.appendChild(li);
+      }
+    }
   }
 
   // Keep the full log on screen, and bound the actual UTF-8 payload including
@@ -648,6 +706,10 @@
   });
   handoffOpenBtn?.addEventListener('click', () => {
     setHandoffLanguage();
+    if (whyAiPanel) {
+      whyAiPanel.hidden = true;
+      whyAiBtn?.setAttribute('aria-expanded', 'false');
+    }
     const isHidden = handoffForm ? handoffForm.hidden : true;
     if (handoffForm) {
       handoffForm.hidden = !isHidden;
@@ -663,6 +725,32 @@
     if (handoffOpenBtn) {
       handoffOpenBtn.hidden = false;
       handoffOpenBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+  whyAiBtn?.addEventListener('click', () => {
+    setHandoffLanguage();
+    if (handoffForm && !handoffForm.querySelector('button:disabled')) {
+      handoffForm.hidden = true;
+      handoffOpenBtn?.setAttribute('aria-expanded', 'false');
+    }
+    if (whyAiPanel) {
+      const nextShow = whyAiPanel.hidden;
+      whyAiPanel.hidden = !nextShow;
+      whyAiBtn.setAttribute('aria-expanded', String(nextShow));
+    }
+  });
+  whyAiHideBtn?.addEventListener('click', () => {
+    if (whyAiPanel) whyAiPanel.hidden = true;
+    whyAiBtn?.setAttribute('aria-expanded', 'false');
+  });
+  whyAiCtaBtn?.addEventListener('click', () => {
+    if (whyAiPanel) whyAiPanel.hidden = true;
+    whyAiBtn?.setAttribute('aria-expanded', 'false');
+    setHandoffLanguage();
+    if (handoffForm) {
+      handoffForm.hidden = false;
+      handoffOpenBtn?.setAttribute('aria-expanded', 'true');
+      handoffForm.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
     }
   });
 
@@ -1525,8 +1613,64 @@
     font-size: .82rem;
     min-width: 0;
   }
+  .chat-quick-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding: .15rem .75rem .35rem;
+  }
   .handoff-open[hidden] { display: none; }
-  .handoff-open { margin: .15rem .75rem .35rem; align-self: flex-start; }
+  .handoff-open { margin: 0; }
+  .why-ai-tab {
+    border: 1px solid #d5c7f4;
+    background: #fff;
+    color: var(--purple);
+    border-radius: .5rem;
+    padding: .46rem .72rem;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    transition: background .15s, border-color .15s;
+  }
+  .why-ai-tab:hover,
+  .why-ai-tab[aria-expanded="true"] {
+    background: var(--ask-chip);
+    border-color: var(--purple);
+  }
+  .askb__why-ai {
+    margin: 0 .85rem .45rem;
+    padding: .75rem .9rem;
+    background: #fff;
+    border: 1px solid #d7c6f6;
+    border-left: 3px solid var(--purple);
+    border-radius: .85rem;
+    display: grid;
+    gap: .55rem;
+    max-height: 15rem;
+    overflow-y: auto;
+  }
+  .askb__why-ai[hidden] { display: none; }
+  .why-ai-list {
+    display: grid;
+    gap: .4rem;
+    font-size: .82rem;
+    line-height: 1.38;
+    color: #262235;
+  }
+  .why-ai-list strong { color: var(--purple); font-weight: 800; }
+  .why-ai-cta {
+    justify-self: start;
+    background: var(--purple);
+    color: #fff;
+    border-radius: .45rem;
+    padding: .42rem .75rem;
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .why-ai-cta:hover { background: #5b2699; }
   .handoff-open, .handoff-submit {
     background: var(--purple);
     color: #fff;
