@@ -2,13 +2,13 @@
   const DICT = {
     en: {
       // Auth
-      auth_pill_login: 'Secure Agency CRM',
-      auth_title_login: 'Sign in to Swift CRM',
-      auth_sub_login: 'Open Agente Swift, leads, pipeline, site analytics, and webhooks.',
+      auth_pill_login: 'Secure AI Agent Desk',
+      auth_title_login: 'Sign in to Swift AI Desk',
+      auth_sub_login: 'Open Swift Agent, leads, team shifts, site analytics, and webhooks.',
       auth_btn_login: 'Sign In',
       auth_pill_setup: 'First-Time Setup',
       auth_title_setup: 'Create Your Admin Account',
-      auth_sub_setup: 'Set up your Swift CRM admin credentials (min. 12-character password).',
+      auth_sub_setup: 'Set up your Swift AI Desk admin credentials (min. 12-character password).',
       auth_btn_setup: 'Create Admin & Enter',
       label_fullname: 'Full Name',
       label_username: 'Username',
@@ -380,13 +380,13 @@
     },
     es: {
       // Auth
-      auth_pill_login: 'CRM Seguro de Agencia',
-      auth_title_login: 'Ingresá a Swift CRM',
-      auth_sub_login: 'Accedé a Agente Swift, leads, pipeline, analíticas web y webhooks.',
+      auth_pill_login: 'Mesa Segura de Agentes IA',
+      auth_title_login: 'Ingresá a Swift AI Desk',
+      auth_sub_login: 'Accedé a Agente Swift, leads, equipo, analíticas web y webhooks.',
       auth_btn_login: 'Iniciar Sesión',
       auth_pill_setup: 'Configuración Inicial',
       auth_title_setup: 'Creá tu Cuenta de Admin',
-      auth_sub_setup: 'Configurá las credenciales de administrador de Swift CRM (contraseña de mínimo 12 caracteres).',
+      auth_sub_setup: 'Configurá las credenciales de administrador de Swift AI Desk (contraseña de mínimo 12 caracteres).',
       auth_btn_setup: 'Crear Admin y Entrar',
       label_fullname: 'Nombre Completo',
       label_username: 'Usuario',
