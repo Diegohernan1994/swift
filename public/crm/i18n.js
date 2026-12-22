@@ -327,6 +327,12 @@
       cf_note_body: 'Write the note text for {name}:',
       cf_note_added: 'Note added to {name}.',
       cf_error: 'Could not save that change: {error}',
+      cf_ambiguous: 'Multiple matches found ({list}). Please type the exact full name or email.',
+      cf_active_invalid: 'Please type "yes" (active) or "no" (inactive).',
+      cf_status_invalid: 'Invalid stage. Choose: new, contacted, qualified, proposal, won, or lost.',
+      cf_priority_invalid: 'Invalid priority. Choose: hot, warm, or cold.',
+      cf_value_invalid: 'Please enter a valid number for USD deal value (e.g. 2500).',
+      cf_date_invalid: 'Please use YYYY-MM-DD (e.g. 2026-12-28), "today", "tomorrow", or "skip".',
     },
     es: {
       // Auth
@@ -655,6 +661,12 @@
       cf_note_body: 'Escribí el texto de la nota para {name}:',
       cf_note_added: 'Nota agregada a {name}.',
       cf_error: 'No se pudo guardar el cambio: {error}',
+      cf_ambiguous: 'Encontré varias coincidencias ({list}). Escribí el nombre completo o correo exacto.',
+      cf_active_invalid: 'Por favor escribí "si" (activo) o "no" (inactivo).',
+      cf_status_invalid: 'Estado inválido. Elegí: nuevo, contactado, calificado, propuesta, ganado o perdido.',
+      cf_priority_invalid: 'Prioridad inválida. Elegí: caliente, tibio o frio.',
+      cf_value_invalid: 'Escribí un número válido en USD (ej. 2500).',
+      cf_date_invalid: 'Usá el formato YYYY-MM-DD (ej. 2026-12-28), "hoy", "mañana" o "saltar".',
     },
   };
 

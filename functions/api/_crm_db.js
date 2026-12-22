@@ -196,11 +196,15 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
   if (!existing) return null;
   const updates = [];
   const params = [];
+  let renamedFrom = '';
+  let renamedTo = '';
   if ('name' in patch) {
     const n = sanitizeText(patch.name, 120);
-    if (n) {
+    if (n && n !== existing.name) {
       updates.push('name = ?');
       params.push(n);
+      renamedFrom = existing.name;
+      renamedTo = n;
     }
   }
   if ('phone' in patch) {
@@ -235,6 +239,12 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
   if (!updates.length) return existing;
   params.push(repId, tid);
   await db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params).run();
+  if (renamedFrom && renamedTo) {
+    await db.batch([
+      db.prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND assigned_to = ?').bind(renamedTo, tid, renamedFrom),
+      db.prepare('UPDATE lead_call_clicks SET rep_name = ? WHERE tenant_id = ? AND rep_id = ?').bind(renamedTo, tid, repId),
+    ]);
+  }
   const reps = await listSalesReps(db, tid);
   return reps.find((r) => r.id === repId) || null;
 }
@@ -247,8 +257,8 @@ async function pickRepForTime(db, tenantId, isoTimestamp) {
   const hour = getCaliforniaHour(isoTimestamp);
   let pool = active.filter((r) => hour >= Number(r.shift_start) && hour < Number(r.shift_end));
   if (!pool.length) {
-    // Outside active shift hours: assign to the next upcoming shift
-    const nextShift = hour < 14 ? 'morning' : 'afternoon';
+    // Outside active shift hours (before 08:00 or >= 21:00 PT), queue for the upcoming morning shift
+    const nextShift = hour < 8 || hour >= 21 ? 'morning' : hour < 14 ? 'morning' : 'afternoon';
     pool = active.filter((r) => r.shift === nextShift);
   }
   if (!pool.length) pool = active;

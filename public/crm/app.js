@@ -1207,26 +1207,44 @@
 
   function findLeadMatch(query) {
     const q = query.trim().toLowerCase();
-    if (!q) return null;
+    if (!q) return { match: null, ambiguous: [] };
     const pool = state.board.length ? state.board : state.leads;
-    return (
-      pool.find((l) => l.name.toLowerCase() === q || (l.email && l.email.toLowerCase() === q)) ||
-      pool.find((l) => l.name.toLowerCase().includes(q) || (l.email && l.email.toLowerCase().includes(q)) || (l.phone && l.phone.includes(q))) ||
-      null
+    const exact = pool.filter(
+      (l) => l.name.toLowerCase() === q || (l.email && l.email.toLowerCase() === q) || (l.phone && l.phone.trim() === query.trim())
     );
+    if (exact.length === 1) return { match: exact[0], ambiguous: [] };
+    if (exact.length > 1) return { match: null, ambiguous: exact.slice(0, 5).map((l) => l.name) };
+    const partial = pool.filter(
+      (l) => l.name.toLowerCase().includes(q) || (l.email && l.email.toLowerCase().includes(q)) || (l.phone && l.phone.includes(q))
+    );
+    if (partial.length === 1) return { match: partial[0], ambiguous: [] };
+    if (partial.length > 1) return { match: null, ambiguous: partial.slice(0, 5).map((l) => l.name) };
+    return { match: null, ambiguous: [] };
   }
 
   function findRepMatch(query) {
     const q = query.trim().toLowerCase();
-    if (!q) return null;
-    return (
-      state.reps.find((r) => r.name.toLowerCase() === q) ||
-      state.reps.find((r) => r.name.toLowerCase().includes(q)) ||
-      null
-    );
+    if (!q) return { match: null, ambiguous: [] };
+    const exact = state.reps.filter((r) => r.name.toLowerCase() === q || (r.email && r.email.toLowerCase() === q));
+    if (exact.length === 1) return { match: exact[0], ambiguous: [] };
+    const partial = state.reps.filter((r) => r.name.toLowerCase().includes(q));
+    if (partial.length === 1) return { match: partial[0], ambiguous: [] };
+    if (partial.length > 1) return { match: null, ambiguous: partial.slice(0, 5).map((r) => r.name) };
+    return { match: null, ambiguous: [] };
   }
 
-  function startChatFlow(type) {
+  function parseDueDate(text) {
+    const v = text.trim().toLowerCase();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    if (/^(hoy|today)$/.test(v)) return new Date().toISOString().slice(0, 10);
+    if (/^(mañana|manana|tomorrow)$/.test(v)) return new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    return null;
+  }
+
+  async function startChatFlow(type) {
+    if ((type === 'update_rep' || type === 'update_lead') && !state.reps.length) {
+      await loadTeam();
+    }
     state.chatFlow = { type, step: 0, data: {} };
     if (type === 'create_rep') {
       appendCopilotMsg('assistant', t('cf_rep_name') + t('cf_hint_req'), 'team', 'action');
@@ -1293,11 +1311,12 @@
     if (f.type === 'update_rep') {
       if (!state.reps.length) await loadTeam();
       if (f.step === 0) {
-        const rep = findRepMatch(val);
-        if (!rep) { reply(t('cf_rep_not_found', { q: val, list: state.reps.map((r) => r.name).join(', ') })); return true; }
-        f.data.rep = rep;
+        const res = findRepMatch(val);
+        if (res.ambiguous.length) { reply(t('cf_ambiguous', { list: res.ambiguous.join(', ') })); return true; }
+        if (!res.match) { reply(t('cf_rep_not_found', { q: val, list: state.reps.map((r) => r.name).join(', ') })); return true; }
+        f.data.rep = res.match;
         f.step = 1;
-        reply(t('cf_rep_field', { name: rep.name }) + t('cf_hint_req'));
+        reply(t('cf_rep_field', { name: res.match.name }) + t('cf_hint_req'));
         return true;
       }
       if (f.step === 1) {
@@ -1315,7 +1334,9 @@
           patchVal = normalizeShift(val);
           if (!patchVal) { reply(t('cf_rep_shift_invalid')); return true; }
         } else if (f.data.field === 'active') {
-          patchVal = /^(si|sí|yes|true|1|activo|active)$/i.test(val);
+          if (/^(si|sí|yes|true|1|activo|active)$/i.test(val)) patchVal = true;
+          else if (/^(no|false|0|inactivo|inactive)$/i.test(val)) patchVal = false;
+          else { reply(t('cf_active_invalid')); return true; }
         }
         state.chatFlow = null;
         const { res, data } = await api(`/api/crm/team/${f.data.rep.id}`, {
@@ -1324,7 +1345,8 @@
         });
         if (!res.ok || !data?.ok) { fail(data?.error); return true; }
         await refreshAll();
-        const msg = t('cf_rep_updated', { name: data.rep.name, field: f.data.field, val: String(patchVal) });
+        const savedVal = f.data.field === 'shift' ? t(`shift_${data.rep.shift}`) : String(data.rep[f.data.field]);
+        const msg = t('cf_rep_updated', { name: data.rep.name, field: f.data.field, val: savedVal });
         reply(msg, 'team', { ok: true, label: msg });
         return true;
       }
@@ -1337,7 +1359,13 @@
       if (f.step === 3) { f.data.company = isSkip(val) ? '' : val; f.step = 4; reply(t('cf_lead_interest', { name: f.data.name }) + t('cf_hint')); return true; }
       if (f.step === 4) { f.data.interest = isSkip(val) ? 'Discovery Call' : val; f.step = 5; reply(t('cf_lead_value', { name: f.data.name }) + t('cf_hint')); return true; }
       if (f.step === 5) {
-        f.data.deal_value = isSkip(val) ? 0 : Math.max(0, Number(val.replace(/[^\d.]/g, '')) || 0);
+        if (isSkip(val)) {
+          f.data.deal_value = 0;
+        } else {
+          const num = Number(val.replace(/[^\d.]/g, ''));
+          if (!Number.isFinite(num) || !/\d/.test(val)) { reply(t('cf_value_invalid')); return true; }
+          f.data.deal_value = Math.max(0, num);
+        }
         state.chatFlow = null;
         const { res, data } = await api('/api/crm/leads', { method: 'POST', body: JSON.stringify(f.data) });
         if (!res.ok || !data?.ok) { fail(data?.error); return true; }
@@ -1350,11 +1378,12 @@
 
     if (f.type === 'update_lead') {
       if (f.step === 0) {
-        const lead = findLeadMatch(val);
-        if (!lead) { reply(t('cf_lead_not_found', { q: val })); return true; }
-        f.data.lead = lead;
+        const res = findLeadMatch(val);
+        if (res.ambiguous.length) { reply(t('cf_ambiguous', { list: res.ambiguous.join(', ') })); return true; }
+        if (!res.match) { reply(t('cf_lead_not_found', { q: val })); return true; }
+        f.data.lead = res.match;
         f.step = 1;
-        reply(t('cf_lead_field', { name: lead.name }) + t('cf_hint_req'));
+        reply(t('cf_lead_field', { name: res.match.name }) + t('cf_hint_req'));
         return true;
       }
       if (f.step === 1) {
@@ -1377,13 +1406,23 @@
       if (f.step === 2) {
         let patchVal = val;
         if (f.data.field === 'status') {
-          const sm = { new: 'new', nuevo: 'new', contacted: 'contacted', contactado: 'contacted', qualified: 'qualified', calificado: 'qualified', proposal: 'proposal', propuesta: 'proposal', won: 'won', ganado: 'won', lost: 'lost', perdido: 'lost' };
-          patchVal = sm[val.toLowerCase()] || val.toLowerCase();
+          const sm = { new: 'new', nuevo: 'new', nueva: 'new', contacted: 'contacted', contactado: 'contacted', contactada: 'contacted', qualified: 'qualified', calificado: 'qualified', calificada: 'qualified', proposal: 'proposal', propuesta: 'proposal', won: 'won', ganado: 'won', ganada: 'won', lost: 'lost', perdido: 'lost', perdida: 'lost' };
+          patchVal = sm[val.toLowerCase()] || '';
+          if (!patchVal) { reply(t('cf_status_invalid')); return true; }
         } else if (f.data.field === 'priority') {
-          const pm = { hot: 'hot', caliente: 'hot', warm: 'warm', tibio: 'warm', cold: 'cold', frio: 'cold', frío: 'cold' };
-          patchVal = pm[val.toLowerCase()] || val.toLowerCase();
+          const pm = { hot: 'hot', caliente: 'hot', warm: 'warm', tibio: 'warm', tibia: 'warm', cold: 'cold', frio: 'cold', frío: 'cold', fria: 'cold', fría: 'cold' };
+          patchVal = pm[val.toLowerCase()] || '';
+          if (!patchVal) { reply(t('cf_priority_invalid')); return true; }
         } else if (f.data.field === 'deal_value') {
-          patchVal = Math.max(0, Number(val.replace(/[^\d.]/g, '')) || 0);
+          const num = Number(val.replace(/[^\d.]/g, ''));
+          if (!Number.isFinite(num) || !/\d/.test(val)) { reply(t('cf_value_invalid')); return true; }
+          patchVal = Math.max(0, num);
+        } else if (f.data.field === 'assigned_to') {
+          if (!state.reps.length) await loadTeam();
+          const rm = findRepMatch(val);
+          if (rm.ambiguous.length) { reply(t('cf_ambiguous', { list: rm.ambiguous.join(', ') })); return true; }
+          if (!rm.match) { reply(t('cf_rep_not_found', { q: val, list: state.reps.map((r) => r.name).join(', ') })); return true; }
+          patchVal = rm.match.name;
         }
         state.chatFlow = null;
         const { res, data } = await api(`/api/crm/leads/${f.data.lead.id}`, {
@@ -1392,7 +1431,8 @@
         });
         if (!res.ok || !data?.ok) { fail(data?.error); return true; }
         await refreshAll();
-        const msg = t('cf_lead_updated', { name: data.lead.name, field: f.data.field, val: String(patchVal) });
+        const savedVal = f.data.field === 'status' ? stageLabel(data.lead.status) : f.data.field === 'priority' ? priorityLabel(data.lead.priority) : String(data.lead[f.data.field]);
+        const msg = t('cf_lead_updated', { name: data.lead.name, field: f.data.field, val: savedVal });
         reply(msg, 'leads', { ok: true, label: msg });
         return true;
       }
@@ -1402,15 +1442,23 @@
       if (f.step === 0) { f.data.title = val; f.step = 1; reply(t('cf_task_lead') + t('cf_hint')); return true; }
       if (f.step === 1) {
         if (!isSkip(val)) {
-          const lead = findLeadMatch(val);
-          if (lead) f.data.lead_id = lead.id;
+          const lm = findLeadMatch(val);
+          if (lm.ambiguous.length) { reply(t('cf_ambiguous', { list: lm.ambiguous.join(', ') })); return true; }
+          if (!lm.match) { reply(t('cf_lead_not_found', { q: val }) + t('cf_hint')); return true; }
+          f.data.lead_id = lm.match.id;
         }
         f.step = 2;
         reply(t('cf_task_due') + t('cf_hint'));
         return true;
       }
       if (f.step === 2) {
-        f.data.due_date = isSkip(val) ? '' : val;
+        if (isSkip(val)) {
+          f.data.due_date = '';
+        } else {
+          const parsedDate = parseDueDate(val);
+          if (!parsedDate) { reply(t('cf_date_invalid')); return true; }
+          f.data.due_date = parsedDate;
+        }
         state.chatFlow = null;
         const { res, data } = await api('/api/crm/tasks', { method: 'POST', body: JSON.stringify(f.data) });
         if (!res.ok || !data?.ok) { fail(data?.error); return true; }
@@ -1423,11 +1471,12 @@
 
     if (f.type === 'add_note') {
       if (f.step === 0) {
-        const lead = findLeadMatch(val);
-        if (!lead) { reply(t('cf_lead_not_found', { q: val })); return true; }
-        f.data.lead = lead;
+        const lm = findLeadMatch(val);
+        if (lm.ambiguous.length) { reply(t('cf_ambiguous', { list: lm.ambiguous.join(', ') })); return true; }
+        if (!lm.match) { reply(t('cf_lead_not_found', { q: val })); return true; }
+        f.data.lead = lm.match;
         f.step = 1;
-        reply(t('cf_note_body', { name: lead.name }) + t('cf_hint_req'));
+        reply(t('cf_note_body', { name: lm.match.name }) + t('cf_hint_req'));
         return true;
       }
       if (f.step === 1) {
@@ -1459,7 +1508,7 @@
     }
     const intent = detectChatFlowIntent(clean);
     if (intent) {
-      startChatFlow(intent);
+      await startChatFlow(intent);
       return;
     }
     const { res, data } = await api('/api/crm/copilot/chat', {
